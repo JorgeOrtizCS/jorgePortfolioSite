@@ -64,6 +64,9 @@ export const skills: { title: string; items: string[] }[] = [
       'Azure AD / Entra ID',
       'Active Directory',
       'TCP/IP Networking',
+      'Nmap',
+      'Windows Hardening',
+      'Log Monitoring',
       'Linux',
       'AWS',
     ],
@@ -84,6 +87,10 @@ export const skills: { title: string; items: string[] }[] = [
       'Git / GitHub',
       'Figma',
     ],
+  },
+  {
+    title: 'Forensics & Analysis',
+    items: ['Autoruns', 'Process Explorer', 'Wireshark', 'Snort'],
   },
 ]
 
@@ -109,8 +116,8 @@ export const experience: Role[] = [
     org: 'SkyTek Solutions',
     place: 'Coral Springs, FL',
     bullets: [
-      'Monitored and triaged security alerts using AgileBlue SIEM and SentinelOne EDR, applying MITRE ATT&CK techniques to support threat detection.',
-      'Researched and tracked CVE remediation efforts to help reduce organizational exposure to known vulnerabilities.',
+      'Triaged security alerts across 300+ endpoints using AgileBlue SIEM, applying MITRE ATT&CK techniques to support threat detection.',
+      'Developed and ran remediation scripts across 300+ endpoints via NodeWare to patch tracked CVEs, reducing organizational exposure to known vulnerabilities.',
     ],
   },
   {
@@ -175,11 +182,32 @@ export const education: Education[] = [
   },
 ]
 
-export const leadership = {
-  org: 'FAU Cybersecurity Club',
-  role: 'Officer',
-  when: 'Fall 2026',
+export type Involvement = {
+  org: string
+  role: string
+  when: string
+  bullets: string[]
 }
+
+export const leadership: Involvement[] = [
+  {
+    org: 'FAU Cybersecurity Club',
+    role: 'Infrastructure Officer',
+    when: 'Fall 2026',
+    bullets: [
+      'Setting up and configuring lab server infrastructure (Proxmox) for club use.',
+      'Networking lab machines to servers and building out practice environments for members and competition prep.',
+    ],
+  },
+  {
+    org: 'SFISSA Hack the Flag 2026',
+    role: '1st place',
+    when: 'Sept 2026',
+    bullets: [
+      'Capture-the-flag event covering OSINT, web exploitation, and secure coding. Our team captured 82 of 83 flags.',
+    ],
+  },
+]
 
 export type Shot = { src: string; alt: string; caption: string }
 

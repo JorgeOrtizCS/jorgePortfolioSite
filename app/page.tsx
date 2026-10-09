@@ -176,11 +176,21 @@ export default function HomePage() {
         </div>
 
         <div className="card leadership">
-          <span className="label">Leadership</span>
-          <h3>{leadership.org}</h3>
-          <p>
-            {leadership.role} <span className="dot">·</span> {leadership.when}
-          </p>
+          <span className="label">Leadership & Competition</span>
+
+          {leadership.map((entry) => (
+            <div className="leadership-entry" key={entry.org}>
+              <h3>{entry.org}</h3>
+              <p>
+                {entry.role} <span className="dot">·</span> {entry.when}
+              </p>
+              <ul>
+                {entry.bullets.map((bullet) => (
+                  <li key={bullet.slice(0, 40)}>{bullet}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       </section>
 
