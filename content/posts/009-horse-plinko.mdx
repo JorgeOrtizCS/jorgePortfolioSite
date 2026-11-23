@@ -1,0 +1,349 @@
+---
+entry: '009'
+title: They Appended BUT EVIL To My Service Path
+date: '2026-10-17'
+summary: 'My first blue team competition. Defending a Windows Server box against a live red team at HPCC4, where every fix I made got undone a minute later by something I had not found yet.'
+tags: ['Blue Team', 'Windows', 'Incident Response', 'Competition']
+status: published
+---
+
+Everything I had written here until now was offensive. CTFs, BreachLab, labs where I am the one
+breaking in. The Horse Plinko Cyber Challenge at UCF on October 17th was the first time I sat on
+the other side, with somebody actively attacking a box I was responsible for while a scoreboard
+kept score.
+
+Team 14 took first. This is what happened on my machine.
+
+## The setup
+
+Four of us, four machines, plus a fifth box out of scope that ran our log collector. The scenario
+is a rocket company and the adversary is the HLF, played by a live red team that already had
+access before the clock started. That part matters. This is not a lock-the-doors exercise. They
+are inside at minute zero and they keep working while you clean up.
+
+A scoring portal called NEIGH checks each service on a loop. Mine was **manifest-14**, a Windows
+Server 2019 box, scored on two things: RDP and MariaDB. The others had Ubuntu with Apache,
+Fedora with Open WebUI, and another Windows box running Jenkins.
+
+Points come from services being up when the check fires. So this is debugging under a clock,
+against someone who is undoing your work on purpose.
+
+<figure>
+  <a href="/images/hpcc-room.jpg">
+    <img
+      src="/images/hpcc-room.jpg"
+      alt="Competitors sitting at long tables in a conference room during the Horse Plinko Cyber Challenge, laptops and water bottles out"
+    />
+  </a>
+  <figcaption>
+    The room, somewhere in the middle of it. Photo by Michael Betty Freeland Photography.
+  </figcaption>
+</figure>
+
+## The lockout that was my own fault
+
+First thing I broke was mine, not theirs.
+
+HLF changed the Windows passwords, including the account the scorer uses to test RDP, `jmoney`.
+I set a new one. The scorer kept trying the old one, failed repeatedly, and tripped the account
+lockout policy, so `jmoney` went to `STATUS_ACCOUNT_LOCKED_OUT` and the RDP check went down
+harder than before.
+
+The thing I had missed is that NEIGH has a separate tab per scored service. `MANIFEST-RDP` holds
+the Windows credential and `MANIFEST-DB` holds the MariaDB one. Two different `jmoney` passwords
+for two different checks, and I had only updated one.
+
+Fix was unlock the account, put the real password into the right NEIGH tab, and then:
+
+```
+net accounts /lockoutthreshold:0
+```
+
+Turning the lockout threshold off is not something you would do on a production domain. Here it
+was correct, because the lockout policy had stopped protecting an account and started being a
+denial of service against my own scored check, triggered by anybody who could guess wrong at it
+repeatedly. Which was exactly what the red team was doing.
+
+## BUT EVIL
+
+Then the database check went down. Connection refused on 3306, service stopped, and starting it
+did nothing. It just failed again.
+
+A service that will not start usually means the command behind it is wrong, so:
+
+```
+sc.exe qc MariaDB
+```
+
+<figure>
+  <a href="/images/hpcc-mariadb-but-evil.jpg">
+    <img
+      src="/images/hpcc-mariadb-but-evil.jpg"
+      alt="PowerShell showing sc.exe qc MariaDB with BINARY_PATH_NAME ending in BUT EVIL, then mysqld started in console mode reaching ready for connections on port 3306, with the HLF horse mascot on the desktop"
+    />
+  </a>
+  <figcaption>
+    BINARY_PATH_NAME, bottom of the first block. The horse is theirs.
+  </figcaption>
+</figure>
+
+```
+BINARY_PATH_NAME : "C:\Program Files\MariaDB 13.1\bin\mysqld.exe"
+                   "--defaults-file=C:\Program Files\MariaDB 13.1\data\my.ini"
+                   "MariaDB" BUT EVIL
+```
+
+They appended the words **BUT EVIL** to the end of the service's binary path.
+
+It is a joke and it is also a good attack. The service still exists. It is still set to
+`AUTO_START`. In the services list it looks completely normal, status stopped, and the only thing
+wrong is a string at the end of a field nobody reads. Every start attempt fails because Windows
+is faithfully trying to run a path that does not exist.
+
+To prove the database itself was fine I started `mysqld` by hand in console mode with the correct
+arguments, which is the second half of that screenshot, and watched it come up and bind 3306.
+Then I put the service definition back:
+
+```
+Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\MariaDB -Name ImagePath `
+  -Value '"C:\Program Files\MariaDB 13.1\bin\mysqld.exe" "--defaults-file=C:\Program Files\MariaDB 13.1\data\my.ini" "MariaDB"'
+```
+
+Inside the database it was the same story. The root password had been set to a single character,
+`j`. There were accounts nobody on my team created, including `thescreamer`, `hkeating` and
+`joe`. I reset root across every host row it existed on, which is a thing I did not know I had to
+do until I tried: the same user exists separately for `%`, `localhost`, `127.0.0.1`, `::1` and
+another host entry, and changing one leaves the rest working.
+
+I locked the planted accounts rather than dropping them:
+
+```sql
+ALTER USER 'thescreamer'@'%' ACCOUNT LOCK;
+```
+
+Locking instead of deleting keeps the evidence for the written report, and it means that if I
+locked something that turned out to be legitimate I could undo it in one statement instead of
+recreating it from memory at speed. The real accounts the app and the backup job needed stayed.
+
+## The firewall that would not stay on
+
+Next the firewall. I turned it on, confirmed it on, and about a minute later it was off again.
+
+<figure>
+  <a href="/images/hpcc-firewall-off.jpg">
+    <img
+      src="/images/hpcc-firewall-off.jpg"
+      alt="PowerShell showing all three firewall profiles set to False while the Base Filtering Engine and Windows Defender Firewall services are both running, next to the Control Panel firewall page showing private and public networks off"
+    />
+  </a>
+  <figcaption>
+    All three profiles off, while the firewall service itself is running. Not a crash.
+  </figcaption>
+</figure>
+
+That combination is the tell. `MpsSvc` and `BFE` are both running, so the firewall has not
+crashed and nothing is broken. All three profiles are just set to off, which means something
+turned them off on purpose.
+
+The firewall's own log had it. **Event ID 2003**, repeating about every sixty seconds, showing
+`netsh.exe` disabling all profiles, running as SYSTEM (`S-1-5-18`). Worth checking Group Policy at
+that point, and there was no policy key involved, so it was not coming from configuration. It was
+coming from something scheduled.
+
+## The scheduled tasks
+
+<figure>
+  <a href="/images/hpcc-scheduled-tasks.jpg">
+    <img
+      src="/images/hpcc-scheduled-tasks.jpg"
+      alt="Windows Task Scheduler Library listing planted tasks including Diagnostic Policy Host, Discord Updater, fireFox, Git for Windows, Joe Service, PreflightChecks, rocketfuel, Windows Cache Host, WindowsUpdate0 and WindowsUpdate3, with rocketfuel selected and its action showing C colon backslash otelcol-contrib backslash config dot exe"
+    />
+  </a>
+  <figcaption>
+    Task Scheduler Library, top level. Note the repeat intervals and the rocketfuel action.
+  </figcaption>
+</figure>
+
+All of these sat at the top level of the Task Scheduler Library rather than inside
+`\Microsoft\`, which is where the real Windows tasks live. That is the fastest triage move on a
+Windows box: look at the root of the library first, because legitimate system tasks are almost
+never there.
+
+The names are doing deliberate work. `WindowsUpdate0` and `WindowsUpdate3` read as Windows if you
+are scrolling fast. So do `Diagnostic Policy Host` and `Windows Cache Host`. Others leaned on
+software a person might plausibly have installed: `Discord Updater`, `fireFox`, `Git for Windows`,
+`Xbox Game Service`.
+
+Two stood out once I actually read the entries:
+
+**Joe Service.** Triggered at 2:25 PM, then *repeat every 00:01:00 indefinitely*. It was not
+touching the firewall at all. It recreated a local administrator account called `joe`, with the
+password `Password123!`, every single minute. So deleting the account did nothing. Sixty seconds
+later it was back, and if I had not read the task I would have concluded they still had a shell
+and were doing it by hand.
+
+**rocketfuel.** Its action was `"C:\otelcol-contrib\config.exe"`. That folder is real. It belongs
+to the OpenTelemetry collector that was legitimately on the box for log shipping. A file called
+`config.exe` sitting inside it is not a config file at all, it is an executable wearing the name
+of one, parked in a directory I would skim past because I recognize it.
+
+`WindowsUpdate0` and `WindowsUpdate3` were both created the night before at 11:40 PM, which told
+me something useful on its own: the box was already compromised before any of us sat down.
+
+## Accounts and autoruns
+
+The Windows account list was its own cleanup job. Rogue locals including `aurorag`, `chom`,
+`hkeating`, `ibiza`, `joe`, `kevink`, `maurice`, `np` and `thescreamer`. `Guest` enabled, added to
+Administrators, and showing a logon that day. And **Everyone** added to the Remote Desktop Users
+group.
+
+That last one is worth sitting with. It is one group membership, on a legitimate group that is
+supposed to contain people. It does not look like a backdoor in a list. And it quietly converts
+every other credential they planted into remote access.
+
+I disabled rather than deleted, same reasoning as the database, and trimmed the groups back until
+Administrators held only `Administrator`, `plinktern` and `cloudbase-init`, and Remote Desktop
+Users held only `jmoney`. HLF disabled `jmoney` twice more over the afternoon, which showed up as
+`STATUS_ACCOUNT_DISABLED` in the check failures rather than as a wrong password.
+
+Then the horse. There was a cartoon horse on the desktop and I could not get rid of it, so I went
+looking with Autoruns.
+
+<figure>
+  <a href="/images/hpcc-autoruns-horse.jpg">
+    <img
+      src="/images/hpcc-autoruns-horse.jpg"
+      alt="Sysinternals Autoruns showing three flagged Run key entries, MicrosoftExchange under HKCU and conhost and javaw under HKLM, with the HLF horse mascot visible on the desktop behind it"
+    />
+  </a>
+  <figcaption>
+    Autoruns flags the three planted Run keys in pink. MicrosoftExchange, conhost, javaw.
+  </figcaption>
+</figure>
+
+Three Run keys, two under `HKLM` and one under `HKCU`, named `conhost`, `javaw` and
+`MicrosoftExchange`. All three are names of real Windows or Java binaries, which is the entire
+trick. Autoruns flags them pink because it cannot verify them, and that colour is doing more work
+for a defender than any amount of staring at a process list.
+
+I also blocked port 4444 inbound at one point, on the theory that the horse was being pushed in
+over a listener. It did not help, because the horse was being launched locally at logon by those
+Run keys. Wrong theory, and the useful part was that ruling it out pointed me at persistence
+instead of at the network.
+
+## The pivot
+
+Partway through, the red team told us they were moving from **assembly**, my teammate's Windows
+box, into **manifest**. That explained the pattern I was seeing, which was MariaDB stopping, the
+firewall dying and someone fighting me for the RDP session, all at once.
+
+So I stopped treating my box as an island:
+
+- allow 3389 and 3306 inbound, since those are the two scored services and have to answer
+- block `172.16.14.30`, the assembly box, on 3389, 445, 135, 139, 5985 and 5986
+
+Those are RDP, SMB, RPC, NetBIOS and WinRM. The two machines had no business administering each
+other, and once that was closed the lateral movement had to come from somewhere I could see.
+
+The other half of that lesson is passwords. We had reused credentials across our own boxes, which
+is exactly what made the pivot cheap for them. Different password per box would have cost them a
+step.
+
+## The watchdog
+
+At some point I stopped playing whack-a-mole by hand and wrote a loop that checked MariaDB was
+running, the firewall was on and `jmoney` was enabled, re-fixing each one if it was not, and
+logging the time whenever it had to.
+
+That is not a real remediation and I want to be honest that it is a competition hack. In a real
+environment, a script that silently re-enables the firewall every thirty seconds is hiding an
+incident, not resolving one. Here it bought me the thing I actually needed, which was the
+freedom to go hunt persistence without losing points every time I looked away. The timestamps it
+logged were also useful on their own, because they showed me the cadence of what was still
+breaking.
+
+## What I actually took from it
+
+The whole day comes down to one distinction: **fixing a symptom versus killing persistence.**
+
+Turning the firewall on is not a fix, it is a sixty second delay. Deleting `joe` is not a fix for
+the same reason. Every single finding had two halves, the damage and the mechanism that re-applies
+the damage, and only the second one counts. You are not done when the check goes green. You are
+done when you know what would have to happen for it to go red again.
+
+That reframed how I think about detection, which is the job I actually want. A rule that fires on
+"firewall profile disabled" catches this a minute after it starts. A rule that fires on "scheduled
+task created at the root of the library, running as SYSTEM, repeating every minute" catches the
+thing that causes it, before the firewall ever goes down. One of those alerts you to a symptom and
+the other hands you the root cause.
+
+And none of it was exotic. A string appended to a service path. Scheduled tasks with boring names.
+An executable called `config.exe` in a folder that genuinely holds configs. A group membership.
+Native Windows functionality, used by someone who was not supposed to be using it, which is the
+same thing I found coming at it from the offensive side with `xxd` and `base64` in BreachLab.
+
+## The other three boxes
+
+I only owned manifest, so credit where it belongs. The same shape showed up everywhere:
+
+**Guidance**, Ubuntu, got hit hardest. Rogue systemd overrides with `sleep 1000` and an invented
+`apache2-rotate` unit freezing services at boot. `iptables` dropping loopback traffic, so Apache
+was healthy but every local health check timed out, which is miserable to diagnose because
+nothing looks broken from outside. The web root renamed from `/var/www/plinkcom` to
+`/var/www/plinkcon`, one letter, breaking DocumentRoot and turning `/login.php` into a 404. And a
+value edited in the database so the rocket came back named "Equus I" instead of "Lantree", which
+failed a scoring check that had nothing to do with whether the service was up.
+
+**Ignition**, Fedora, had UID 0 users appended to `/etc/passwd`, `jmoney`'s shell switched to
+`/sbin/nologin`, and `DenyUsers jmoney` added to `sshd_config`. Two of those three kill the SSH
+check without touching the SSH service at all.
+
+**Assembly** had Jenkins quietly moved from 8080 to 8083.
+
+Four machines, three operating systems, one pattern: small edits to things nobody inspects, aimed
+at the scoring checks rather than at the machines.
+
+## First place
+
+<figure>
+  <a href="/images/hpcc-team-14.jpg">
+    <img
+      src="/images/hpcc-team-14.jpg"
+      alt="The four members of Team 14 standing on stage with their Flipper Zero prizes in front of a Plinko peg board, next to a placard reading 14 and LANTREE"
+    />
+  </a>
+  <figcaption>
+    Team 14 after the results, holding the Flipper Zeros we won. Winners got to sign the pegs on the
+    board behind us, and the shark came with it. The placard says LANTREE, which is the rocket name
+    a teammate had to put back into the database by hand. Photo by Michael Betty Freeland
+    Photography.
+  </figcaption>
+</figure>
+
+We won, and I am not going to pretend I understood everything that happened on that box. Plenty
+of what I found I found by being stubborn rather than by knowing where to look, and there is at
+least one thing in my own notes I never chased down.
+
+But this was the first competition where the work was defensive, and the first time the blue team
+material I have been reading turned into something physical. Finding a persistence mechanism
+yourself, at speed, while somebody re-breaks the thing you just fixed, teaches you something that
+reading about technique IDs does not.
+
+Writing detections for an attacker I have actually fought is a different exercise than writing
+them for one I read about.
+
+
+## The day
+
+<div className="photo-grid">
+  <a href="/images/hpcc-day-everyone.jpg"><img src="/images/hpcc-day-everyone.jpg" alt="Every competitor at the Horse Plinko Cyber Challenge posed together in the conference room" /></a>
+  <a href="/images/hpcc-day-group.jpg"><img src="/images/hpcc-day-group.jpg" alt="A large group of competitors posed on the stage" /></a>
+  <a href="/images/hpcc-day-group2.jpg"><img src="/images/hpcc-day-group2.jpg" alt="The same group on stage, this time messing around for the camera" /></a>
+  <a href="/images/hpcc-day-lineup.jpg"><img src="/images/hpcc-day-lineup.jpg" alt="Eight competitors lined up across the stage" /></a>
+  <a href="/images/hpcc-day-lineup2.jpg"><img src="/images/hpcc-day-lineup2.jpg" alt="The same lineup on stage from a second angle" /></a>
+  <a href="/images/hpcc-day-team-stage.jpg"><img src="/images/hpcc-day-team-stage.jpg" alt="Team 14 standing together on the stage" /></a>
+  <a href="/images/hpcc-day-team-room.jpg"><img src="/images/hpcc-day-team-room.jpg" alt="Team 14 in the competition room giving thumbs up" /></a>
+  <a href="/images/hpcc-day-table.jpg"><img src="/images/hpcc-day-table.jpg" alt="Two teammates laughing at a table during the competition" /></a>
+</div>
+
+All event photos by Michael Betty Freeland Photography.

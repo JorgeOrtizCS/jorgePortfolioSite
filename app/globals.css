@@ -1384,3 +1384,23 @@ a.post-row:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* Photo strip at the end of a post. Square crops, no captions, click to open. */
+.prose .photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0 0 28px;
+}
+
+.prose .photo-grid a {
+  display: block;
+  text-decoration: none;
+}
+
+.prose .photo-grid img {
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 6px;
+  margin: 0;
+}
