@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Analytics } from '@vercel/analytics/next'
 import { Nav } from '@/components/nav'
 import { Footer } from '@/components/footer'
-import { MatrixRain } from '@/components/matrix-rain'
+import { TopoBackground } from '@/components/topo-bg'
 import { site } from '@/lib/content'
 import './globals.css'
 
@@ -73,8 +73,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Skip to content
         </a>
 
-        <MatrixRain />
-        <div className="bg-wash" aria-hidden="true" />
+        <TopoBackground />
 
         <div className="site">
           <Nav />

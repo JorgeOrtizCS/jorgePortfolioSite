@@ -2,21 +2,16 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Download } from 'lucide-react'
 import { CopyEmailButton } from '@/components/copy-email'
-import {
-  about,
-  certifications,
-  current,
-  education,
-  experience,
-  hero,
-  leadership,
-  numbers,
-  site,
-  skills,
-  story,
-} from '@/lib/content'
+import { StatusPanel } from '@/components/status-panel'
+import { competitions, current, hero, numbers, projects, site, story } from '@/lib/content'
+import { formatDate, getPublishedPosts } from '@/lib/posts'
 
 export default function HomePage() {
+  const posts = getPublishedPosts()
+  const latest = posts[0]
+  const lastOp = competitions[0]
+  const featured = projects.slice(0, 2)
+
   return (
     <>
       <section className="hero">
@@ -45,8 +40,8 @@ export default function HomePage() {
             <Image
               src={hero.feature.src}
               alt={hero.feature.alt}
-              width={1531}
-              height={1268}
+              width={1600}
+              height={1000}
               priority
               sizes="(max-width: 900px) 100vw, 480px"
             />
@@ -60,13 +55,113 @@ export default function HomePage() {
         {current}
       </p>
 
-      <section className="section numbers" aria-label="By the numbers">
-        {numbers.map(({ value, label }) => (
-          <div className="number" key={label}>
-            <strong>{value}</strong>
-            <span>{label}</span>
+      <section className="section dash" aria-label="Status and track record">
+        <StatusPanel
+          latestPost={latest ? { title: latest.title, href: `/blog/${latest.slug}` } : null}
+          lastOp={
+            lastOp ? { name: lastOp.name, result: lastOp.result, href: lastOp.href } : null
+          }
+        />
+
+        <div className="record">
+          <span className="label">Track record</span>
+          <div className="numbers">
+            {numbers.map(({ value, label }) => (
+              <div className="number" key={label}>
+                <strong>{value}</strong>
+                <span>{label}</span>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
+      </section>
+
+      <section className="section" id="work">
+        <div className="section-head section-head-row">
+          <div>
+            <span className="label">Featured work</span>
+            <h2>What I&apos;ve built</h2>
+          </div>
+          <Link className="link" href="/projects">
+            All projects <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="grid-2 featured">
+          {featured.map((project) => (
+            <article className="project has-cover" key={project.title}>
+              {project.cover ? (
+                <figure className="shot shot-inline">
+                  <Image
+                    src={project.cover.src}
+                    alt={project.cover.alt}
+                    width={1600}
+                    height={1000}
+                    sizes="(max-width: 900px) 100vw, 520px"
+                  />
+                </figure>
+              ) : null}
+
+              <div className="project-body">
+                <div className="project-top">
+                  <h3>{project.title}</h3>
+                  <span className="pill is-live">{project.status}</span>
+                </div>
+                <p className="project-copy">{project.description}</p>
+                <ul className="chips">
+                  {project.stack.map((tech) => (
+                    <li key={tech}>{tech}</li>
+                  ))}
+                </ul>
+                {project.href ? (
+                  <a className="link" href={project.href} target="_blank" rel="noreferrer noopener">
+                    {project.hrefLabel ?? 'View'} <ArrowUpRight size={17} aria-hidden="true" />
+                  </a>
+                ) : null}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="section" id="competitions">
+        <div className="section-head">
+          <span className="label">In the arena</span>
+          <h2>Competitions</h2>
+        </div>
+
+        <ol className="ops">
+          {competitions.map((op) => {
+            const body = (
+              <>
+                <div className="op-meta">
+                  <span className={`op-side is-${op.side.toLowerCase()}`}>{op.side}</span>
+                  <span>{op.when}</span>
+                </div>
+                <div className="op-main">
+                  <h3>
+                    {op.name}
+                    {op.href ? <ArrowUpRight size={18} aria-hidden="true" /> : null}
+                  </h3>
+                  <p>{op.detail}</p>
+                </div>
+                <strong className="op-result">{op.result}</strong>
+              </>
+            )
+
+            return (
+              <li key={op.name}>
+                {op.href ? (
+                  <Link className="op" href={op.href}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className="op">{body}</div>
+                )}
+              </li>
+            )
+          })}
+        </ol>
       </section>
 
       <section className="section" id="story">
@@ -82,133 +177,47 @@ export default function HomePage() {
         </blockquote>
       </section>
 
-      <section className="section" id="about">
-        <div className="section-head">
-          <span className="label">About</span>
-          <h2>A bit of background</h2>
-        </div>
-
-        <div className="prose-block">
-          {about.map((paragraph) => (
-            <p key={paragraph.slice(0, 30)}>{paragraph}</p>
-          ))}
-        </div>
-      </section>
-
-      <section className="section" id="skills">
-        <div className="section-head">
-          <span className="label">Skills</span>
-          <h2>What I work with</h2>
-        </div>
-
-        <div className="grid-2">
-          {skills.map(({ title, items }) => (
-            <div className="card skill-group" key={title}>
-              <h3>{title}</h3>
-              <ul className="chips">
-                {items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+      {posts.length ? (
+        <section className="section" id="writing">
+          <div className="section-head section-head-row">
+            <div>
+              <span className="label">Writing</span>
+              <h2>Latest from the blog</h2>
             </div>
-          ))}
-        </div>
+            <Link className="link" href="/blog">
+              All posts <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
 
-        <div className="card skill-group certs">
-          <h3>Certifications</h3>
-          <ul className="cert-list">
-            {certifications.map(({ name, status }) => (
-              <li key={name}>
-                <strong>{name}</strong>
-                <span>{status}</span>
-              </li>
+          <div className="post-list">
+            {posts.slice(0, 3).map((post) => (
+              <Link className="post-row" href={`/blog/${post.slug}`} key={post.slug}>
+                <div className="post-top">
+                  <span>{formatDate(post.date)}</span>
+                  <span>{post.readingTime} read</span>
+                </div>
+                <h3>{post.title}</h3>
+                <p>{post.summary}</p>
+              </Link>
             ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="section" id="experience">
-        <div className="section-head">
-          <span className="label">Experience</span>
-          <h2>Where I&apos;ve worked</h2>
-        </div>
-
-        <div className="roles">
-          {experience.map((role) => (
-            <article className="role" key={`${role.org}-${role.start}`}>
-              <div className="role-when">
-                {role.start} &ndash; {role.end}
-              </div>
-
-              <div>
-                <h3>{role.title}</h3>
-                <p className="role-org">
-                  {role.org} · {role.place}
-                </p>
-                <ul>
-                  {role.bullets.map((bullet) => (
-                    <li key={bullet.slice(0, 40)}>{bullet}</li>
-                  ))}
-                </ul>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="section" id="education">
-        <div className="section-head">
-          <span className="label">Education</span>
-          <h2>School</h2>
-        </div>
-
-        <div className="grid-2">
-          {education.map((entry) => (
-            <div className="card edu" key={entry.school}>
-              <h3>{entry.school}</h3>
-              <p className="edu-meta">
-                {entry.place} · {entry.date}
-              </p>
-              <p className="edu-degree">{entry.degree}</p>
-              <p className="edu-detail">{entry.detail}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="card leadership">
-          <span className="label">Leadership & Competition</span>
-
-          {leadership.map((entry) => (
-            <div className="leadership-entry" key={entry.org}>
-              <h3>{entry.org}</h3>
-              <p>
-                {entry.role} <span className="dot">·</span> {entry.when}
-              </p>
-              <ul>
-                {entry.bullets.map((bullet) => (
-                  <li key={bullet.slice(0, 40)}>{bullet}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
-
+          </div>
+        </section>
+      ) : null}
 
       <section className="section">
         <div className="grid-2">
-          <Link className="next-card" href="/projects">
+          <Link className="next-card" href="/about">
             <h3>
-              Projects <ArrowUpRight size={22} aria-hidden="true" />
+              Experience & skills <ArrowUpRight size={22} aria-hidden="true" />
             </h3>
-            <p>Detection labs, client sites, and things I&apos;ve built.</p>
+            <p>Where I&apos;ve worked, what I use, certs, and school.</p>
           </Link>
 
-          <Link className="next-card" href="/blog">
+          <Link className="next-card" href="/contact">
             <h3>
-              Blog <ArrowUpRight size={22} aria-hidden="true" />
+              Get in touch <ArrowUpRight size={22} aria-hidden="true" />
             </h3>
-            <p>Write-ups on detection work, home lab builds, and IT operations.</p>
+            <p>Hiring for security, or want to team up for a competition? Reach out.</p>
           </Link>
         </div>
       </section>

@@ -2,25 +2,25 @@
 entry: '006'
 title: Forging A Session Cookie Out Of A Deleted Git Commit
 date: '2026-09-29'
-summary: 'A CTF challenge called procrastinator: a Flask app shipped with its .git directory, a secret key that was removed in a later commit but never actually gone, and the forged admin cookie that fell out of it.'
+summary: 'A CTF challenge called procrastinator: a Flask app shipped with its .git directory, a secret key that was removed in a later commit but never actually gone, and the forged admin cookie that came out of it.'
 tags: ['CTF', 'Git', 'Flask', 'Web', 'SFISSA']
 status: published
 ---
 
-This was the first challenge I solved at SFISSA's Hack the Flag, and the first CTF challenge I
-ever worked start to finish. It is called **procrastinator**, and the description is the whole
+This was the first challenge I solved at SFISSA's Hack the Flag, and the first CTF challenge I ever
+worked start to finish. It's called **procrastinator**, and the description is basically the whole
 hint if you read it right:
 
 > A dusty archive holds more than old work. Go back far enough, and you'll find something that
 > was never meant to leave.
 
-I did not read it right at first. Here is the actual path, wrong turns included, because the
-wrong turns are most of what I learned.
+I didn't read it right at first. Here's the actual path, wrong turns included, since the wrong turns
+are most of what I learned.
 
 ## Setup, and four ways to waste ten minutes
 
-I run Windows 11 with Kali on WSL, which means my Windows drive is mounted at `/mnt/c/`. The
-challenge handed me a zip in my Downloads folder. Four things went wrong before I had it open.
+I run Windows 11 with Kali on WSL, so my Windows drive is mounted at `/mnt/c/`. The challenge handed
+me a zip in my Downloads folder, and four things went wrong before I even had it open.
 
 **I tried to SSH into a web server.**
 
@@ -29,9 +29,9 @@ ssh 154.57.164.76:31944
 ssh: Could not resolve hostname: Name or service not known
 ```
 
-Two problems in one line. `ssh` does not take `host:port`, the port goes in `-p`. And nothing
-said that instance was SSH in the first place. It was a web app. I had jumped to a tool before
-working out what I was even connecting to.
+Two problems in one line. `ssh` doesn't take `host:port`, the port goes in `-p`. And nothing said
+that instance was SSH in the first place, it was a web app. I jumped to a tool before figuring out
+what I was even connecting to.
 
 **I ran `cp` with nowhere to copy to.**
 
@@ -40,8 +40,8 @@ cp /mnt/c/Users/lolhe/Downloads/a21bac90-....zip
 cp: missing destination file operand
 ```
 
-`cp` is `cp <source> <destination>`. I gave it a source and stopped. The fix is a `.` on the end,
-meaning "into the folder I am standing in."
+`cp` is `cp <source> <destination>`, and I gave it a source and stopped. The fix is a `.` on the
+end, meaning "into the folder I'm in."
 
 **I was standing in `/mnt/c/windows/system32`.** Not dangerous in WSL, but a bad habit. Work in a
 scratch directory.
@@ -52,12 +52,12 @@ scratch directory.
 unzip -l a21bac90-....zip
 ```
 
-and then spent a while confused about why I could not `cd` into anything. `-l` means *list*. It
-prints what is inside the archive and extracts nothing at all. I had been reading a table of
-contents and treating it like a folder. The command I wanted was the same line without the flag.
+and then spent a while confused about why I couldn't `cd` into anything. `-l` means *list*. It
+prints what's inside the archive and doesn't extract anything. I was reading a table of contents
+and treating it like a folder. What I actually wanted was the same command without the flag.
 
-None of those four are interesting bugs. They are just what it looks like when you know what the
-tools do in the abstract and have not used them enough for the shapes to be automatic.
+None of those are interesting bugs. That's just what it looks like when you know what the tools do
+on paper but haven't used them enough for it to be automatic.
 
 ## Recon
 
@@ -82,10 +82,10 @@ cat flag.txt
 HTB{fake_flag_for_testing}
 ```
 
-Placeholder, as expected. The real flag lives on the running instance, not in the files you are
-handed. Reading it anyway was still right, because now I know what the flag format looks like.
+Placeholder, like I expected. The real flag lives on the running instance, not in the files they
+hand you. Reading it was still worth it though, because now I knew what the flag format looked like.
 
-A friend suggested gobuster at the site, so I ran it:
+A friend suggested running gobuster at the site, so I did:
 
 ```bash
 gobuster dir -u http://<instance> -w /usr/share/wordlists/dirb/common.txt
@@ -97,33 +97,32 @@ login       (Status: 405)
 logout      (Status: 302) [--> /]
 ```
 
-`405` is method not allowed, so those routes exist but refuse a plain GET. That tracks for a
-login that wants a POST. Useful, but not the thread. The thread was sitting on my disk already.
+`405` is method not allowed, so those routes exist but refuse a plain GET, which makes sense for a
+login that wants a POST. Useful to know, but the actual lead was already sitting on my disk.
 
-## The thing that should not have shipped
+## The thing that shouldn't have shipped
 
-In the file listing, one directory does not belong in a packaged challenge:
+In the file listing, there's one directory that has no business being in a packaged challenge:
 
 ```
 crypto_procrastinator/challenge/application/.git/
 ```
 
 A `.git` directory is the project's entire history. Every version of every file, including the
-ones that were later changed or deleted. "Go back far enough" stops being flavor text the moment
-you see it.
+ones that got changed or deleted later. Once I saw it, "go back far enough" made a lot more sense.
 
-There was a second tell. `requirements.txt` listed PyJWT, but nothing in the current code used
-it. A dependency with no caller usually means the code that needed it got rewritten, and the
-dependency was never cleaned up. Something used to be here.
+There was a second clue too. `requirements.txt` listed PyJWT, but nothing in the current code used
+it. A dependency nobody imports usually means the code that needed it got rewritten and nobody
+cleaned up after, so something used to be here.
 
-Reading `views.py` gave me the shape of the bug:
+Reading `views.py` showed me the bug:
 
 - `login` refuses the literal username `admin`, but never checks a password against anything. It
   sets `session['user']` to whatever you send.
 - `dashboard` checks `session['user'] == 'admin'` and hands over the flag if it matches.
 
 So I needed to be `admin` in the session without typing `admin` at the login form. Nothing in the
-current code lets you do that. The history is the only place left to look.
+current code lets you do that, so the history was the only place left to look.
 
 ## Going back
 
@@ -140,8 +139,8 @@ commit 9e336de
     initial commit
 ```
 
-Two commits, and that message is practically a confession. Somebody hardcoded a secret, then
-"fixed" it by reading it from the environment instead. So diff them:
+Two commits, and that message is pretty much a confession. Somebody hardcoded a secret, then
+"fixed" it by reading it from the environment instead. So I diffed them:
 
 ```bash
 git diff 9e336de 2982215
@@ -152,67 +151,63 @@ git diff 9e336de 2982215
 +    app.secret_key = os.environ.get('SECRET_KEY', 'dev')
 ```
 
-There it is, `TODO` and all. I am truncating the key here on purpose, since the challenge may
-still be live for other people.
+There it is, `TODO` and all. I'm cutting the key off here on purpose since the challenge might still
+be live for other people.
 
 ## Why one key is the whole app
 
-Flask signs session cookies with `secret_key`. The cookie is not encrypted, it is *signed*: you
-can read it, but you cannot change it without producing a valid signature, and you cannot produce
-a valid signature without the key.
+Flask signs session cookies with `secret_key`. The cookie is *signed*, not encrypted, so you can
+read it, but you can't change it without a valid signature, and you can't make a valid signature
+without the key.
 
-So the key is not "one of the secrets." It is the thing that makes every session claim
-trustworthy. Anyone holding it can mint a session that says whatever they want, and the server
-has no way to tell the difference, because by its own rules there is no difference.
+So the key is what makes every session trustworthy in the first place. Anyone holding it can make a
+session that says whatever they want, and the server can't tell the difference, because by its own
+rules there isn't one.
 
 ```bash
 pipx install flask-unsign
 flask-unsign --sign --cookie "{'user': 'admin'}" --secret 'cb3dc3...'
 ```
 
-(`pip install` fails on Kali with `externally-managed-environment`. That is PEP 668, and `pipx`
-is the answer: it drops the tool in its own virtualenv and puts the binary on your PATH.)
+(`pip install` fails on Kali with `externally-managed-environment`. That's PEP 668, and `pipx` gets
+around it by putting the tool in its own virtualenv and adding the binary to your PATH.)
 
-That prints a three part signed cookie. Then, rather than fighting browser dev tools to set a
-cookie by hand:
+That prints a three part signed cookie. Then, instead of fighting browser dev tools to set a cookie
+by hand:
 
 ```bash
 curl -X POST http://<instance>/dashboard --cookie "session=<forged cookie>"
 ```
 
 `-X POST` because gobuster already told me `/dashboard` rejects GET. The server checked the
-signature, the signature was valid, so it believed the payload and handed over the flag.
+signature, the signature was valid, so it trusted the payload and gave me the flag. I never logged
+in or touched the login form at all.
 
-I never authenticated. I never touched the login form. I just told the server who I was in a
-language it had no way to doubt.
+## What I'd actually take to work
 
-## What I would actually take to work
+The real lesson for me is about the "fix" in commit two.
 
-The real lesson is not the trick, it is the fix that isn't one.
+It *looks* like remediation. The key is out of the source, it reads from the environment now, and a
+reviewer skimming the diff would probably approve it. But once a secret has been committed it's in
+the history forever, and removing it in a later commit doesn't change that. The real fix is to
+**rotate the key**, because as soon as it hit a repo it stopped being secret. Scrubbing the history
+helps too, but it's not enough by itself.
 
-Commit two *looks* like remediation. The key is out of the source, it reads from the environment
-now, a reviewer skimming the diff would approve it. But a secret that has ever been committed is
-in the history forever, and removing it in a later commit changes nothing about that. The only
-real fix is to **rotate the key**, because the moment it hit a repo it stopped being a secret.
-Scrubbing history helps, and it is not sufficient on its own.
+Some things I'd actually do because of this:
 
-Which turns into things worth doing:
+- Run `git log -p` over any repo you inherit, and grep the history, not just the current files, for
+  keys and passwords. `git log -S'secret_key'` finds every commit that added or removed that string.
+- Treat a shipped `.git` directory as a finding by itself. It's the full history of everything the
+  project used to contain, and it's a really common mistake in deployed web roots.
+- When a commit message says "removed hardcoded credential," open a rotation ticket instead of
+  closing the issue.
+- If nothing imports a dependency, take a look at why. It usually means the code changed.
 
-- Run `git log -p` over any repo you inherit, and grep the history, not just the working tree, for
-  keys and passwords. `git log -S'secret_key'` finds every commit that added or removed that
-  string.
-- Treat a shipped `.git` directory as a finding by itself. It is not just stale files, it is the
-  full history of everything the tree used to contain, and it is a very common accident in
-  deployed web roots.
-- Treat "removed hardcoded credential" in a commit message as a rotation ticket, not a closed one.
-- A dependency nothing imports is a clue that the code changed shape. Worth a look either way.
+That's a big part of why I'm doing offensive challenges even though the work I want is defensive.
+Nothing in this chain was fancy. `unzip`, `git log`, `git diff`, one signing tool, and one `curl`.
+The whole thing came down to a `TODO` comment that someone wrote and meant to come back to, which
+I'm guessing is where the name came from.
 
-That last part is why I am doing offensive challenges at all when the work I want is defensive.
-Nothing in this chain was exotic. `unzip`, `git log`, `git diff`, one signing tool, one `curl`.
-The failure was not a clever attack, it was a `TODO` comment that someone wrote down and meant to
-come back to. Hence the name.
-
-One note on honesty, since it matters more to me than looking good: I was being guided through
-this one. I ran every command myself and the wrong turns above are all mine, but I was not
-working it out alone, and the write-up of that is
-[here](/blog/005-first-ctf).
+One more thing on honesty, since it matters to me: I was being guided through this one. I ran every
+command myself and the wrong turns above are all mine, but I wasn't figuring it out alone, and I
+wrote about that [here](/blog/005-first-ctf).

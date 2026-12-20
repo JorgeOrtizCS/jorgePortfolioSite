@@ -2,31 +2,31 @@
 entry: '009'
 title: They Appended BUT EVIL To My Service Path
 date: '2026-10-17'
-summary: 'My first blue team competition. Defending a Windows Server box against a live red team at HPCC4, where every fix I made got undone a minute later by something I had not found yet.'
+summary: 'My first blue team competition. Defending a Windows Server box against a live red team at HPCC4, where every fix I made got undone a minute later by something I hadn''t found yet.'
 tags: ['Blue Team', 'Windows', 'Incident Response', 'Competition']
 status: published
 ---
 
-Everything I had written here until now was offensive. CTFs, BreachLab, labs where I am the one
-breaking in. The Horse Plinko Cyber Challenge at UCF on October 17th was the first time I sat on
-the other side, with somebody actively attacking a box I was responsible for while a scoreboard
-kept score.
+Everything I'd written here up to now was offensive. CTFs, BreachLab, labs where I'm the one
+breaking in. The Horse Plinko Cyber Challenge at UCF on October 17th was the first time I was on the
+other side, with somebody actively attacking a box I was responsible for while a scoreboard kept
+track.
 
 Team 14 took first. This is what happened on my machine.
 
 ## The setup
 
-Four of us, four machines, plus a fifth box out of scope that ran our log collector. The scenario
-is a rocket company and the adversary is the HLF, played by a live red team that already had
-access before the clock started. That part matters. This is not a lock-the-doors exercise. They
-are inside at minute zero and they keep working while you clean up.
+Four of us, four machines, plus a fifth box that was out of scope and ran our log collector. The
+scenario is a rocket company, and the adversary is the HLF, played by a live red team that already
+had access before the clock even started. That matters a lot. They're inside at minute zero and they
+keep working the whole time you're cleaning up.
 
 A scoring portal called NEIGH checks each service on a loop. Mine was **manifest-14**, a Windows
-Server 2019 box, scored on two things: RDP and MariaDB. The others had Ubuntu with Apache,
-Fedora with Open WebUI, and another Windows box running Jenkins.
+Server 2019 box, scored on two things: RDP and MariaDB. The others had Ubuntu with Apache, Fedora
+with Open WebUI, and another Windows box running Jenkins.
 
-Points come from services being up when the check fires. So this is debugging under a clock,
-against someone who is undoing your work on purpose.
+You get points when your services are up at the moment the check fires. So it's basically
+debugging on a clock, against someone undoing your work on purpose.
 
 <figure>
   <a href="/images/hpcc-room.jpg">
@@ -42,34 +42,34 @@ against someone who is undoing your work on purpose.
 
 ## The lockout that was my own fault
 
-First thing I broke was mine, not theirs.
+The first thing I broke was my own doing, not theirs.
 
-HLF changed the Windows passwords, including the account the scorer uses to test RDP, `jmoney`.
-I set a new one. The scorer kept trying the old one, failed repeatedly, and tripped the account
-lockout policy, so `jmoney` went to `STATUS_ACCOUNT_LOCKED_OUT` and the RDP check went down
-harder than before.
+HLF changed the Windows passwords, including the one for `jmoney`, the account the scorer uses to
+test RDP. I set a new one. The scorer kept trying the old one, failed over and over, and tripped the
+account lockout policy, so `jmoney` went to `STATUS_ACCOUNT_LOCKED_OUT` and the RDP check went down
+even harder than before.
 
-The thing I had missed is that NEIGH has a separate tab per scored service. `MANIFEST-RDP` holds
-the Windows credential and `MANIFEST-DB` holds the MariaDB one. Two different `jmoney` passwords
-for two different checks, and I had only updated one.
+What I'd missed is that NEIGH has a separate tab for each scored service. `MANIFEST-RDP` holds the
+Windows credential and `MANIFEST-DB` holds the MariaDB one, so there were two different `jmoney`
+passwords for two different checks, and I'd only updated one.
 
-Fix was unlock the account, put the real password into the right NEIGH tab, and then:
+The fix was to unlock the account, put the real password in the right NEIGH tab, and then:
 
 ```
 net accounts /lockoutthreshold:0
 ```
 
-Turning the lockout threshold off is not something you would do on a production domain. Here it
-was correct, because the lockout policy had stopped protecting an account and started being a
-denial of service against my own scored check, triggered by anybody who could guess wrong at it
-repeatedly. Which was exactly what the red team was doing.
+You wouldn't turn the lockout threshold off on a production domain. Here it made sense, because the
+lockout policy had stopped protecting the account and turned into a way to take down my own scored
+check, and anybody who guessed wrong enough times could trigger it. Which is exactly what the red
+team was doing.
 
 ## BUT EVIL
 
-Then the database check went down. Connection refused on 3306, service stopped, and starting it
-did nothing. It just failed again.
+Then the database check went down. Connection refused on 3306, service stopped, and starting it did
+nothing. It just failed again.
 
-A service that will not start usually means the command behind it is wrong, so:
+When a service won't start, the command behind it is usually wrong, so:
 
 ```
 sc.exe qc MariaDB
@@ -93,16 +93,16 @@ BINARY_PATH_NAME : "C:\Program Files\MariaDB 13.1\bin\mysqld.exe"
                    "MariaDB" BUT EVIL
 ```
 
-They appended the words **BUT EVIL** to the end of the service's binary path.
+They added the words **BUT EVIL** to the end of the service's binary path.
 
-It is a joke and it is also a good attack. The service still exists. It is still set to
-`AUTO_START`. In the services list it looks completely normal, status stopped, and the only thing
-wrong is a string at the end of a field nobody reads. Every start attempt fails because Windows
-is faithfully trying to run a path that does not exist.
+It's a joke, and it's also a really good attack. The service still exists and it's still set to
+`AUTO_START`. In the services list it looks totally normal, just stopped, and the only thing wrong is
+a string at the end of a field nobody ever reads. Every time it tries to start, Windows tries to run
+a path that doesn't exist and fails.
 
-To prove the database itself was fine I started `mysqld` by hand in console mode with the correct
-arguments, which is the second half of that screenshot, and watched it come up and bind 3306.
-Then I put the service definition back:
+To make sure the database itself was fine, I started `mysqld` by hand in console mode with the
+correct arguments, which is the second half of that screenshot, and watched it come up and bind 3306.
+Then I fixed the service definition:
 
 ```
 Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\MariaDB -Name ImagePath `
@@ -110,24 +110,24 @@ Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\MariaDB -Name ImagePath
 ```
 
 Inside the database it was the same story. The root password had been set to a single character,
-`j`. There were accounts nobody on my team created, including `thescreamer`, `hkeating` and
-`joe`. I reset root across every host row it existed on, which is a thing I did not know I had to
-do until I tried: the same user exists separately for `%`, `localhost`, `127.0.0.1`, `::1` and
-another host entry, and changing one leaves the rest working.
+`j`. There were accounts nobody on my team had made, including `thescreamer`, `hkeating` and `joe`. I
+reset root on every host row it existed on, which I didn't know I had to do until I tried. The same
+user exists separately for `%`, `localhost`, `127.0.0.1`, `::1` and another host entry, and changing
+one leaves the rest working.
 
-I locked the planted accounts rather than dropping them:
+I locked the planted accounts instead of dropping them:
 
 ```sql
 ALTER USER 'thescreamer'@'%' ACCOUNT LOCK;
 ```
 
-Locking instead of deleting keeps the evidence for the written report, and it means that if I
-locked something that turned out to be legitimate I could undo it in one statement instead of
-recreating it from memory at speed. The real accounts the app and the backup job needed stayed.
+Locking keeps the evidence around for the written report, and if I accidentally locked something
+legit I could undo it in one statement instead of recreating it from memory in a rush. The real
+accounts the app and the backup job needed stayed untouched.
 
-## The firewall that would not stay on
+## The firewall that wouldn't stay on
 
-Next the firewall. I turned it on, confirmed it on, and about a minute later it was off again.
+Next was the firewall. I turned it on, confirmed it was on, and about a minute later it was off again.
 
 <figure>
   <a href="/images/hpcc-firewall-off.jpg">
@@ -141,14 +141,14 @@ Next the firewall. I turned it on, confirmed it on, and about a minute later it 
   </figcaption>
 </figure>
 
-That combination is the tell. `MpsSvc` and `BFE` are both running, so the firewall has not
-crashed and nothing is broken. All three profiles are just set to off, which means something
-turned them off on purpose.
+That combo gave it away. `MpsSvc` and `BFE` were both running, so the firewall hadn't crashed and
+nothing was broken. All three profiles were just set to off, which meant something was turning them
+off on purpose.
 
-The firewall's own log had it. **Event ID 2003**, repeating about every sixty seconds, showing
-`netsh.exe` disabling all profiles, running as SYSTEM (`S-1-5-18`). Worth checking Group Policy at
-that point, and there was no policy key involved, so it was not coming from configuration. It was
-coming from something scheduled.
+The firewall's own log showed it. **Event ID 2003**, repeating about every sixty seconds, showing
+`netsh.exe` disabling all profiles while running as SYSTEM (`S-1-5-18`). I checked Group Policy at
+that point and there was no policy key involved, so it wasn't coming from configuration. It had to
+be something scheduled.
 
 ## The scheduled tasks
 
@@ -164,50 +164,47 @@ coming from something scheduled.
   </figcaption>
 </figure>
 
-All of these sat at the top level of the Task Scheduler Library rather than inside
-`\Microsoft\`, which is where the real Windows tasks live. That is the fastest triage move on a
-Windows box: look at the root of the library first, because legitimate system tasks are almost
-never there.
+All of these were at the top level of the Task Scheduler Library instead of inside `\Microsoft\`,
+which is where the real Windows tasks live. That's the fastest triage move I know on a Windows box:
+check the root of the library first, because legit system tasks are almost never there.
 
-The names are doing deliberate work. `WindowsUpdate0` and `WindowsUpdate3` read as Windows if you
-are scrolling fast. So do `Diagnostic Policy Host` and `Windows Cache Host`. Others leaned on
-software a person might plausibly have installed: `Discord Updater`, `fireFox`, `Git for Windows`,
+The names were picked on purpose. `WindowsUpdate0` and `WindowsUpdate3` read as Windows if you're
+scrolling fast, and so do `Diagnostic Policy Host` and `Windows Cache Host`. Others used software
+someone could plausibly have installed: `Discord Updater`, `fireFox`, `Git for Windows`,
 `Xbox Game Service`.
 
-Two stood out once I actually read the entries:
+Two stood out once I actually read them:
 
-**Joe Service.** Triggered at 2:25 PM, then *repeat every 00:01:00 indefinitely*. It was not
-touching the firewall at all. It recreated a local administrator account called `joe`, with the
-password `Password123!`, every single minute. So deleting the account did nothing. Sixty seconds
-later it was back, and if I had not read the task I would have concluded they still had a shell
-and were doing it by hand.
+**Joe Service.** Triggered at 2:25 PM, then *repeat every 00:01:00 indefinitely*. It didn't touch the
+firewall at all. It recreated a local admin account called `joe`, password `Password123!`, every
+single minute. So deleting the account did nothing, it was back sixty seconds later. If I hadn't
+read the task I would've assumed they still had a shell and were doing it by hand.
 
-**rocketfuel.** Its action was `"C:\otelcol-contrib\config.exe"`. That folder is real. It belongs
-to the OpenTelemetry collector that was legitimately on the box for log shipping. A file called
-`config.exe` sitting inside it is not a config file at all, it is an executable wearing the name
-of one, parked in a directory I would skim past because I recognize it.
+**rocketfuel.** Its action was `"C:\otelcol-contrib\config.exe"`. That folder is real, it belongs to
+the OpenTelemetry collector that was legitimately on the box for log shipping. A file called
+`config.exe` inside it is an executable pretending to be a config file, sitting in a folder I'd skim
+right past because I recognize it.
 
-`WindowsUpdate0` and `WindowsUpdate3` were both created the night before at 11:40 PM, which told
-me something useful on its own: the box was already compromised before any of us sat down.
+`WindowsUpdate0` and `WindowsUpdate3` were both created the night before at 11:40 PM, which told me
+something useful by itself: the box was already compromised before any of us sat down.
 
 ## Accounts and autoruns
 
-The Windows account list was its own cleanup job. Rogue locals including `aurorag`, `chom`,
+The Windows account list was its own cleanup job. Rogue local accounts including `aurorag`, `chom`,
 `hkeating`, `ibiza`, `joe`, `kevink`, `maurice`, `np` and `thescreamer`. `Guest` enabled, added to
-Administrators, and showing a logon that day. And **Everyone** added to the Remote Desktop Users
-group.
+Administrators, and showing a logon that day. And **Everyone** added to the Remote Desktop Users group.
 
-That last one is worth sitting with. It is one group membership, on a legitimate group that is
-supposed to contain people. It does not look like a backdoor in a list. And it quietly converts
-every other credential they planted into remote access.
+That last one is sneaky. It's one group membership on a legit group that's supposed to have people
+in it, so it doesn't look like a backdoor when you scroll the list. But it quietly turns every other
+credential they planted into remote access.
 
-I disabled rather than deleted, same reasoning as the database, and trimmed the groups back until
-Administrators held only `Administrator`, `plinktern` and `cloudbase-init`, and Remote Desktop
-Users held only `jmoney`. HLF disabled `jmoney` twice more over the afternoon, which showed up as
-`STATUS_ACCOUNT_DISABLED` in the check failures rather than as a wrong password.
+I disabled accounts instead of deleting them, same reasoning as the database, and trimmed the groups
+down until Administrators only had `Administrator`, `plinktern` and `cloudbase-init`, and Remote
+Desktop Users only had `jmoney`. HLF disabled `jmoney` twice more that afternoon, which showed up as
+`STATUS_ACCOUNT_DISABLED` in the check failures instead of a wrong password.
 
-Then the horse. There was a cartoon horse on the desktop and I could not get rid of it, so I went
-looking with Autoruns.
+Then there was the horse. There was a cartoon horse on the desktop that I couldn't get rid of, so I
+went looking with Autoruns.
 
 <figure>
   <a href="/images/hpcc-autoruns-horse.jpg">
@@ -222,86 +219,82 @@ looking with Autoruns.
 </figure>
 
 Three Run keys, two under `HKLM` and one under `HKCU`, named `conhost`, `javaw` and
-`MicrosoftExchange`. All three are names of real Windows or Java binaries, which is the entire
-trick. Autoruns flags them pink because it cannot verify them, and that colour is doing more work
-for a defender than any amount of staring at a process list.
+`MicrosoftExchange`. All three are names of real Windows or Java binaries, which is how they blend
+in. Autoruns flags them pink because it can't verify them, and that color helped me way more than
+staring at a process list ever did.
 
-I also blocked port 4444 inbound at one point, on the theory that the horse was being pushed in
-over a listener. It did not help, because the horse was being launched locally at logon by those
-Run keys. Wrong theory, and the useful part was that ruling it out pointed me at persistence
-instead of at the network.
+At one point I also blocked port 4444 inbound, thinking the horse was being pushed in over a
+listener. That didn't help, because those Run keys were launching it locally at logon. Wrong theory,
+but ruling it out pointed me at persistence instead of the network.
 
 ## The pivot
 
-Partway through, the red team told us they were moving from **assembly**, my teammate's Windows
-box, into **manifest**. That explained the pattern I was seeing, which was MariaDB stopping, the
-firewall dying and someone fighting me for the RDP session, all at once.
+Partway through, the red team told us they were moving from **assembly**, my teammate's Windows box,
+into **manifest**. That explained what I'd been seeing, which was MariaDB stopping, the firewall
+dying, and someone fighting me for the RDP session all at the same time.
 
-So I stopped treating my box as an island:
+So I stopped treating my box like it was on its own:
 
 - allow 3389 and 3306 inbound, since those are the two scored services and have to answer
 - block `172.16.14.30`, the assembly box, on 3389, 445, 135, 139, 5985 and 5986
 
-Those are RDP, SMB, RPC, NetBIOS and WinRM. The two machines had no business administering each
-other, and once that was closed the lateral movement had to come from somewhere I could see.
+Those are RDP, SMB, RPC, NetBIOS and WinRM. The two machines had no reason to be managing each other,
+and once that was closed off, any lateral movement had to come from somewhere I could see.
 
-The other half of that lesson is passwords. We had reused credentials across our own boxes, which
-is exactly what made the pivot cheap for them. Different password per box would have cost them a
-step.
+The other half of that is passwords. We'd reused credentials across our own boxes, which made the
+pivot easy for them. A different password per box would've cost them at least a step.
 
 ## The watchdog
 
-At some point I stopped playing whack-a-mole by hand and wrote a loop that checked MariaDB was
-running, the firewall was on and `jmoney` was enabled, re-fixing each one if it was not, and
-logging the time whenever it had to.
+At some point I got tired of playing whack-a-mole by hand and wrote a loop that checked MariaDB was
+running, the firewall was on, and `jmoney` was enabled, fixed whichever one wasn't, and logged the
+time whenever it had to.
 
-That is not a real remediation and I want to be honest that it is a competition hack. In a real
-environment, a script that silently re-enables the firewall every thirty seconds is hiding an
-incident, not resolving one. Here it bought me the thing I actually needed, which was the
-freedom to go hunt persistence without losing points every time I looked away. The timestamps it
-logged were also useful on their own, because they showed me the cadence of what was still
-breaking.
+To be clear, that's a competition hack and not real remediation. In a real environment, a script
+that quietly turns the firewall back on every thirty seconds is hiding an incident instead of
+resolving it. Here it gave me what I actually needed, which was time to go hunt persistence without
+losing points every time I looked away. The timestamps it logged were useful too, because they
+showed me the timing of whatever was still breaking stuff.
 
 ## What I actually took from it
 
-The whole day comes down to one distinction: **fixing a symptom versus killing persistence.**
+For me the whole day came down to the difference between fixing a symptom and killing persistence.
 
-Turning the firewall on is not a fix, it is a sixty second delay. Deleting `joe` is not a fix for
-the same reason. Every single finding had two halves, the damage and the mechanism that re-applies
-the damage, and only the second one counts. You are not done when the check goes green. You are
-done when you know what would have to happen for it to go red again.
+Turning the firewall back on only bought me about sixty seconds, and deleting `joe` was the same
+deal. Every finding had two parts, the damage and the thing that keeps re-applying the damage, and
+only fixing the second one actually mattered. I learned to stop counting a check going green as
+done, and to keep going until I knew what would have to happen for it to go red again.
 
-That reframed how I think about detection, which is the job I actually want. A rule that fires on
-"firewall profile disabled" catches this a minute after it starts. A rule that fires on "scheduled
-task created at the root of the library, running as SYSTEM, repeating every minute" catches the
-thing that causes it, before the firewall ever goes down. One of those alerts you to a symptom and
-the other hands you the root cause.
+That changed how I think about detection, which is the job I want. A rule that fires on "firewall
+profile disabled" catches this a minute after it starts. A rule that fires on "scheduled task
+created at the root of the library, running as SYSTEM, repeating every minute" catches the cause,
+before the firewall ever goes down.
 
-And none of it was exotic. A string appended to a service path. Scheduled tasks with boring names.
-An executable called `config.exe` in a folder that genuinely holds configs. A group membership.
-Native Windows functionality, used by someone who was not supposed to be using it, which is the
-same thing I found coming at it from the offensive side with `xxd` and `base64` in BreachLab.
+And none of it was exotic. A string added to a service path, scheduled tasks with boring names, an
+executable called `config.exe` in a folder that really does hold configs, and one group membership.
+All normal Windows features used by someone who wasn't supposed to be using them, same as what I ran
+into from the offensive side with `xxd` and `base64` in BreachLab.
 
 ## The other three boxes
 
-I only owned manifest, so credit where it belongs. The same shape showed up everywhere:
+I only owned manifest, so credit to my teammates for the rest. The same pattern showed up everywhere:
 
-**Guidance**, Ubuntu, got hit hardest. Rogue systemd overrides with `sleep 1000` and an invented
-`apache2-rotate` unit freezing services at boot. `iptables` dropping loopback traffic, so Apache
-was healthy but every local health check timed out, which is miserable to diagnose because
-nothing looks broken from outside. The web root renamed from `/var/www/plinkcom` to
-`/var/www/plinkcon`, one letter, breaking DocumentRoot and turning `/login.php` into a 404. And a
-value edited in the database so the rocket came back named "Equus I" instead of "Lantree", which
-failed a scoring check that had nothing to do with whether the service was up.
+**Guidance**, Ubuntu, got hit the hardest. Rogue systemd overrides with `sleep 1000` and a made-up
+`apache2-rotate` unit freezing services at boot. `iptables` dropping loopback traffic, so Apache was
+healthy but every local health check timed out, which is miserable to diagnose because nothing looks
+broken from outside. The web root renamed from `/var/www/plinkcom` to `/var/www/plinkcon`, one letter,
+which broke DocumentRoot and turned `/login.php` into a 404. And a value changed in the database so
+the rocket came back named "Equus I" instead of "Lantree", which failed a scoring check that had
+nothing to do with whether the service was up.
 
-**Ignition**, Fedora, had UID 0 users appended to `/etc/passwd`, `jmoney`'s shell switched to
-`/sbin/nologin`, and `DenyUsers jmoney` added to `sshd_config`. Two of those three kill the SSH
-check without touching the SSH service at all.
+**Ignition**, Fedora, had UID 0 users added to `/etc/passwd`, `jmoney`'s shell switched to
+`/sbin/nologin`, and `DenyUsers jmoney` added to `sshd_config`. Two of those three kill the SSH check
+without touching the SSH service at all.
 
 **Assembly** had Jenkins quietly moved from 8080 to 8083.
 
-Four machines, three operating systems, one pattern: small edits to things nobody inspects, aimed
-at the scoring checks rather than at the machines.
+Four machines and three operating systems, and every time it was small edits to things nobody checks,
+aimed at the scoring checks more than the machines themselves.
 
 ## First place
 
@@ -320,17 +313,14 @@ at the scoring checks rather than at the machines.
   </figcaption>
 </figure>
 
-We won, and I am not going to pretend I understood everything that happened on that box. Plenty
-of what I found I found by being stubborn rather than by knowing where to look, and there is at
-least one thing in my own notes I never chased down.
+We won, and I'm not going to pretend I understood everything that happened on that box. A lot of
+what I found, I found by being stubborn more than by knowing where to look, and there's at least one
+thing in my notes I never chased down.
 
-But this was the first competition where the work was defensive, and the first time the blue team
-material I have been reading turned into something physical. Finding a persistence mechanism
-yourself, at speed, while somebody re-breaks the thing you just fixed, teaches you something that
-reading about technique IDs does not.
-
-Writing detections for an attacker I have actually fought is a different exercise than writing
-them for one I read about.
+But it was my first defensive competition, and the first time the blue team stuff I'd been reading
+turned into something real. Finding persistence yourself, fast, while somebody keeps re-breaking what
+you just fixed, teaches you stuff that reading about technique IDs just doesn't. And now when I write
+detections, I'm writing them for an attacker I've actually gone up against.
 
 
 ## The day

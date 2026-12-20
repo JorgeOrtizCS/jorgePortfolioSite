@@ -6,7 +6,7 @@ import { site } from '@/lib/content'
 export const metadata: Metadata = {
   title: 'Contact',
   description:
-    'Get in touch with Jorge Ortiz about SOC analyst roles, cybersecurity work, and dev collaborations.',
+    'Get in touch with Jorge Ortiz about SOC, penetration testing, and incident response roles, or dev collaborations.',
 }
 
 export default function ContactPage() {
@@ -16,8 +16,9 @@ export default function ContactPage() {
         <span className="label">Contact</span>
         <h1>Get in touch</h1>
         <p>
-          I&apos;m looking for SOC analyst roles and open to cybersecurity work or dev
-          collaborations. Email is the fastest way to reach me.
+          I&apos;m looking for security work, from SOC and detection to penetration testing and
+          incident response, and I&apos;m open to dev collaborations. Email is the fastest way to
+          reach me.
         </p>
       </header>
 
@@ -52,7 +53,7 @@ export default function ContactPage() {
         <dl className="facts">
           <div>
             <dt>Looking for</dt>
-            <dd>SOC analyst roles</dd>
+            <dd>SOC, pentesting, and IR roles</dd>
           </div>
           <div>
             <dt>Based in</dt>
@@ -60,7 +61,7 @@ export default function ContactPage() {
           </div>
           <div>
             <dt>Graduating</dt>
-            <dd>Spring 2027, FAU</dd>
+            <dd>Fall 2027, FAU</dd>
           </div>
         </dl>
       </section>

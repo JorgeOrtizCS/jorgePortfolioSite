@@ -12,32 +12,89 @@ export const site = {
 } as const
 
 export const hero = {
-  label: 'Defensive Security \u00b7 Detection & Response',
+  label: 'Security \u00b7 Red & Blue Team',
   name: 'Jorge Ortiz',
   tagline: 'Blue team by trade, red team by curiosity.',
-  lede: 'CS student at FAU with enterprise IT experience, from Tier 1 tickets to threat hunting in SentinelOne and alert triage in a SOC. Currently building SentinelZero, a lateral movement detection platform.',
-  ask: 'Looking for defensive security work: SOC, detection engineering, or incident response.',
+  lede: 'CS student at FAU with four years in enterprise IT, from help desk tickets to threat hunting in SentinelOne. Now I compete on both sides: pentesting at CPTC, and defending live boxes against red teams at Horse Plinko and CyberForce.',
+  ask: 'Looking for security work: SOC, detection engineering, penetration testing, or incident response.',
   feature: {
-    src: '/images/sentinelzero-cover.jpg',
-    alt: 'SentinelZero / LateralWatch title card showing a network graph and MITRE ATT&CK technique tags',
-    caption: 'SentinelZero, my lateral movement detection platform',
+    src: '/images/aperture-cover.svg',
+    alt: 'Aperture title card: an orange and blue camera iris inside a detection box, with detection latency of about 17 ms against a 200 ms requirement',
+    caption: 'Aperture: I built the camera detection that hides shared content when someone else is looking',
     href: '/projects',
   },
 }
 
 /** One line, near the top. Update this whenever it stops being true. */
 export const current =
-  'Studying for CompTIA Network+, building out SentinelZero\u2019s alert pipeline, and working through offensive labs on BreachLab to sharpen my detections.'
+  'Wrapping up the semester, drilling for Network+, and running Active Directory attacks against a GOAD home lab.'
 
+/** Track record strip on the home page. Lead with results, not ticket counts. */
 export const numbers: { value: string; label: string }[] = [
-  { value: '3+ yrs', label: 'in enterprise IT' },
-  { value: '2,000+', label: 'employees supported' },
-  { value: '75-80%', label: 'phishing pass rate, up from 40%' },
-  { value: '15-20', label: 'tickets a day, under 20 min each' },
+  { value: '1st', label: 'Horse Plinko Cyber Challenge at UCF, blue team' },
+  { value: '1st', label: 'SFISSA Hack the Flag, 82 of 83 flags' },
+  { value: 'Top 5', label: 'CPTC Southeast Regional, pentest' },
+  { value: '~17 ms', label: 'Aperture detection, against a 200 ms target' },
+]
+
+export type Competition = {
+  name: string
+  short: string
+  result: string
+  date: string // ISO, used to pick the latest one for the status panel
+  when: string
+  side: 'Red' | 'Blue' | 'CTF'
+  detail: string
+  href?: string
+}
+
+/** Newest first. The status panel shows the first entry. */
+export const competitions: Competition[] = [
+  {
+    name: 'DOE CyberForce Competition',
+    short: 'CyberForce',
+    result: '32nd of ~100 teams',
+    date: '2026-11-14',
+    when: 'Nov 2026',
+    side: 'Blue',
+    detail:
+      'Owned the Active Directory and HMI boxes in an ICS scenario. Hardened AD ahead of time; it was attacked and stayed up, and the HMI kept serving data.',
+  },
+  {
+    name: 'CPTC Southeast Regional',
+    short: 'CPTC SE',
+    result: 'Top 5',
+    date: '2026-11-07',
+    when: 'Nov 2026',
+    side: 'Red',
+    detail:
+      'Six-person pentest engagement against a fictional client at Augusta University, from testing through the final report.',
+    href: '/blog/010-cptc-augusta',
+  },
+  {
+    name: 'Horse Plinko Cyber Challenge',
+    short: 'Horse Plinko',
+    result: '1st place',
+    date: '2026-10-17',
+    when: 'Oct 2026',
+    side: 'Blue',
+    detail:
+      'First blue team competition. Defended a Windows Server box (RDP and MariaDB) against a live red team that was already inside at minute zero.',
+    href: '/blog/009-horse-plinko',
+  },
+  {
+    name: 'SFISSA Hack the Flag 2026',
+    short: 'SFISSA HTF',
+    result: '1st place',
+    date: '2026-09-19',
+    when: 'Sept 2026',
+    side: 'CTF',
+    detail: 'OSINT, web exploitation, and secure coding. Our team captured 82 of 83 flags.',
+  },
 ]
 
 export const story = {
-  heading: 'Why detection',
+  heading: 'Why security',
   body: [
     'While I was at RCC Associates I watched a lateral movement incident unfold on our network. It got handled, but what stuck with me was how much of the evidence had been sitting in logs the whole time, waiting for someone to know what to look for.',
     'That is why I moved off the help desk and into security, and it is the reason I am building SentinelZero. It is also why I spend my own time in offensive labs. You cannot write a detection for a technique you have never run yourself.',
@@ -47,7 +104,7 @@ export const story = {
 export const about = [
   'I support enterprise IT environments and study computer science at Florida Atlantic University. I have gone from Tier 1 tickets to supervising technicians, running hybrid Active Directory and Azure AD implementations, and threat hunting in SentinelOne.',
   'The part I keep coming back to is detection work: figuring out what normal looks like on a network so you can tell when it stops being normal. I am building toward defensive security roles focused on detection, incident response, and EDR operations.',
-  'I also practice on the offensive side. Understanding how an attacker actually moves is what makes a detection rule worth writing, so I work through labs on my own time and feed what I learn back into SentinelZero.',
+  'I also practice on the offensive side, and more and more that is where I want to end up. Understanding how an attacker actually moves is what makes a detection rule worth writing, so I spend my own time in BreachLab, Hack The Box, and an Active Directory home lab, and I compete on red and blue teams with the FAU Cybersecurity Club.',
 ]
 
 
@@ -95,8 +152,8 @@ export const skills: { title: string; items: string[] }[] = [
 ]
 
 export const certifications: { name: string; status: string }[] = [
-  { name: 'CompTIA Network+ (N10-009)', status: 'In progress, expected 2026' },
-  { name: 'CompTIA Security+', status: 'Planned, 2026' },
+  { name: 'CompTIA Network+ (N10-009)', status: 'In progress' },
+  { name: 'CompTIA Security+', status: 'Planned, 2027' },
 ]
 
 export type Role = {
@@ -116,7 +173,6 @@ export const experience: Role[] = [
     org: 'SkyTek Solutions',
     place: 'Coral Springs, FL',
     bullets: [
-      'Triaged security alerts across 300+ endpoints using AgileBlue SIEM, applying MITRE ATT&CK techniques to support threat detection.',
       'Developed and ran remediation scripts across 300+ endpoints via NodeWare to patch tracked CVEs, reducing organizational exposure to known vulnerabilities.',
     ],
   },
@@ -169,7 +225,7 @@ export const education: Education[] = [
   {
     school: 'Florida Atlantic University',
     place: 'Boca Raton, FL',
-    date: 'May 2027',
+    date: 'Expected Dec 2027',
     degree: 'B.S. Computer Science',
     detail: 'Minor in Cybersecurity and A.I. GPA 3.6.',
   },
@@ -199,14 +255,6 @@ export const leadership: Involvement[] = [
       'Networking lab machines to servers and building out practice environments for members and competition prep.',
     ],
   },
-  {
-    org: 'SFISSA Hack the Flag 2026',
-    role: '1st place',
-    when: 'Sept 2026',
-    bullets: [
-      'Capture-the-flag event covering OSINT, web exploitation, and secure coding. Our team captured 82 of 83 flags.',
-    ],
-  },
 ]
 
 export type Shot = { src: string; alt: string; caption: string }
@@ -224,11 +272,25 @@ export type Project = {
 
 export const projects: Project[] = [
   {
+    title: 'Aperture',
+    status: 'Shipped',
+    stack: ['Python', 'OpenCV', 'MediaPipe', 'Flutter', '.NET', 'MySQL'],
+    description:
+      'Privacy-preserving content sharing, built as my FAU capstone (EGN4950C) on Dr. Hari Kalva\u2019s patent for situational-awareness access control. Encrypted texts and PDFs open on desktop, Android, and iPhone behind a password, and the content hides itself if an extra person, a camera or phone, or a nearby phone signal shows up. I built the camera detection subsystem with OpenCV and MediaPipe, got it to about 17 ms per frame on PC against a 200 ms requirement, and helped integrate it into the apps.',
+    href: 'https://github.com/JorgeOrtizCS/aperture',
+    hrefLabel: 'View on GitHub',
+    cover: {
+      src: '/images/aperture-cover.svg',
+      alt: 'Aperture title card with an orange and blue camera iris inside a detection box',
+      caption: 'Aperture',
+    },
+  },
+  {
     title: 'SentinelZero (LateralWatch)',
     status: 'In progress',
-    stack: ['React', 'FastAPI', 'Vercel', 'MITRE ATT&CK'],
+    stack: ['FastAPI', 'Python', 'SQLite', 'MITRE ATT&CK'],
     description:
-      'A full-stack web application that ingests network logs and detects lateral movement patterns across enterprise environments. React and Vercel on the front end, FastAPI on the back, with real-time alert visualization and anomaly detection logic. Detection rules are built around MITRE ATT&CK lateral movement techniques T1021, T1075, and T1076, and the whole idea came from an incident I watched unfold at RCC.',
+      'A lateral movement detection backend that ingests authentication events and flags patterns mapped to MITRE ATT&CK T1021, T1075, and T1076. The FastAPI backend and detection logic are built and tested; a React dashboard on Vercel is next. The idea came from a phishing click at RCC that turned into lateral movement the EDR in place never caught.',
     href: 'https://github.com/JorgeOrtizCS/sentinelZero',
     hrefLabel: 'View on GitHub',
     cover: {
@@ -248,15 +310,6 @@ export const projects: Project[] = [
         caption: 'Bulk ingesting RDP and SMB login events across hosts before a detection run.',
       },
     ],
-  },
-  {
-    title: 'Aperture',
-    status: 'In progress',
-    stack: ['OpenCV', 'MediaPipe', 'Python'],
-    description:
-      'Privacy-preserving content sharing, built as my FAU capstone (EGN4950C) under Prof. Hari Kalva. I developed the camera-based detection and screenshot prevention subsystem using OpenCV and MediaPipe, and contributed to the SRS and architecture documentation.',
-    href: 'https://github.com/JorgeOrtizCS/aperture',
-    hrefLabel: 'View on GitHub',
   },
   {
     title: 'MGI Farms',
