@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { MDXRemote } from 'next-mdx-remote/rsc'
+import { Lightbox } from '@/components/lightbox'
 import { formatDate, getPostBySlug, getPublishedPosts } from '@/lib/posts'
 
 type Params = { params: Promise<{ slug: string }> }
@@ -60,6 +61,8 @@ export default async function PostPage({ params }: Params) {
       <div className="prose">
         <MDXRemote source={post.content} />
       </div>
+
+      <Lightbox />
 
       <footer className="post-foot">
         <Link className="link" href="/blog">
