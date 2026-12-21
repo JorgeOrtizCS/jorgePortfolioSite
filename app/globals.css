@@ -822,6 +822,10 @@ a.post-row:hover {
   font-size: 0.88em;
 }
 
+.prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
 .prose pre {
   margin: 0 0 24px;
   padding: 20px 22px;

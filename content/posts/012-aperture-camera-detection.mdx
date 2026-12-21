@@ -1,0 +1,283 @@
+---
+entry: '012'
+title: The Model Thought My Hand Was A Phone
+date: '2026-12-20'
+summary: 'Aperture was our senior capstone, built on a patent from our sponsor Dr. Hari Kalva. I owned the camera detection piece: whether a phone shows up in front of the screen, and how many people are watching. Here''s what I measured, what failed, and why raising the threshold couldn''t fix it.'
+tags: ['Aperture', 'Research', 'Computer Vision', 'Capstone', 'Privacy']
+status: published
+---
+
+Aperture was our senior design project at FAU. It lets you send someone a private document and set
+rules for how they're allowed to view it: no phones pointed at the screen, nobody else in the room,
+content expires after a while, that kind of thing. The app runs on Windows, iPhone and Android.
+
+There were five of us. Kyra Bernard led the team and did the database, Colby Anger did the API, desktop
+client and security, Rylee Texter built the mobile app, Daniel Farafonov did the situational awareness
+side, and I owned **camera detection**. That's the part that looks through the viewer's front camera and
+answers two questions every frame: is there a phone in view, and how many people are in front of the
+screen?
+
+This post is mostly about that piece, and I'm writing it more like a research write-up than a project
+recap, because honestly that's what it turned into. Most of my semester was measuring things, finding
+out the model was wrong in a specific way, and figuring out why.
+
+## Where the idea came from: a patent
+
+Our sponsor, Dr. Hari Kalva, gave us his patent at the start to give us a head start:
+**US 11,055,437 B2**, *"Systems and methods for ensuring privacy in online information sharing
+applications"* (Kalva and Kommireddy, Florida Atlantic University, granted July 2021).
+
+The patent describes the whole system pretty closely to what we ended up building. The sender attaches a
+viewing restriction to the content. The recipient's device collects what the patent calls situational
+awareness data (camera images, video, audio, location and so on). The content only shows while the
+restrictions are satisfied, and the device keeps re-checking while it's being viewed and stops showing it
+the moment a restriction fails.
+
+Two claims map straight onto my subsystem:
+
+- **Claim 4:** the restriction is satisfied when the number of people identified is at or below an
+  allowed number. That's our `BlockMultiplePeople` policy.
+- **Claim 9:** the restriction is satisfied when image or video analysis finds no objects of a certain
+  type, with recording devices given as the example. That's our `BlockPhones` policy.
+
+What a patent doesn't tell you is whether any of this actually works on a regular laptop webcam and a
+phone, fast enough, with an off the shelf model. That was the question I ended up spending the semester
+on. In plain terms:
+
+1. **Is it fast enough?** Our sponsor's requirement was a decision in under 200 ms.
+2. **Is it accurate enough?** Specifically on the cases that matter for this app, which aren't the same
+   as the cases these models are usually tested on.
+3. **If it isn't, what would fix it?**
+
+## How the subsystem works
+
+<figure>
+  <a href="/images/ap-pipeline.png">
+    <img
+      src="/images/ap-pipeline.png"
+      alt="Flowchart of the camera detection subsystem: front camera to OpenCV frame capture, to EfficientDet-Lite0 detection model, to a rule check using the sender's viewing policy, to a JSON output handler feeding the desktop and mobile apps, then a violation decision that either keeps content visible or hides it"
+    />
+  </a>
+  <figcaption>
+    The camera detection pipeline. Detection runs on the viewer's device, not on our server, so the
+    decision never waits on a network round trip.
+  </figcaption>
+</figure>
+
+I used **EfficientDet-Lite0**, an int8 quantized TFLite model, through Google's MediaPipe. It's trained on
+COCO, which already has both "person" and "cell phone" classes, and it's small enough to run on a phone.
+Every platform runs the exact same model file with the exact same settings, so a result on desktop means
+the same thing as a result on iPhone.
+
+Every frame the detector outputs one JSON line:
+
+```json
+{"phone_detected": false, "phone_confidence": 0.0, "person_count": 1,
+ "latency_ms": 17.4, "timestamp": "2026-11-22T18:04:11Z"}
+```
+
+On desktop it's a Python process that the C# client starts and reads line by line. On mobile, Rylee wrote
+native Swift and Kotlin bridges that run the same model from Flutter.
+
+A couple of design decisions that matter for the results below:
+
+- **The phone threshold is low on purpose (0.15).** In this app the two kinds of mistakes aren't equal.
+  If we miss a phone, private content leaks. If we falsely flag a phone, the content just hides for a
+  second. So I tuned toward catching phones and accepted more false alarms.
+- **It fails closed.** Content stays hidden while the camera starts up, if no valid result comes in for
+  5 seconds, or if the camera or detector dies. On desktop it only comes back after 10 clear frames in a
+  row.
+
+<figure>
+  <a href="/images/ap-mobile-flow.jpg">
+    <img
+      src="/images/ap-mobile-flow.jpg"
+      alt="Three iPhone screenshots of Aperture: the sender's Viewing Requirements screen with a Require camera monitoring toggle, the secure viewer showing 'Camera protection active, People: 1, Phone confidence: 0.00, Inference: 17.4 ms', and a recipient access screen showing revoked access"
+    />
+  </a>
+  <figcaption>
+    The mobile app (Rylee's UI, test build with fake content). Left: the sender turns on camera
+    monitoring. Middle: the viewer with my detector's live output at the bottom. Right: what the
+    recipient sees once access is revoked.
+  </figcaption>
+</figure>
+
+## Question 1: is it fast enough?
+
+Yes, and by a lot.
+
+<figure>
+  <a href="/images/ap-latency.png">
+    <img
+      src="/images/ap-latency.png"
+      alt="Left: histogram of desktop detection latency over 24,695 frames clustered tightly around a 17.5 ms median. Right: bar chart comparing desktop median 17.5 ms, iPhone 17 mean 41.6 ms, iPhone 17 p95 49.9 ms and Galaxy S24 FE mean 92 ms against a 200 ms limit"
+    />
+  </a>
+  <figcaption>
+    Left: every frame from my Week 4 desktop test runs, recomputed from the raw CSVs. Right: the same
+    model across platforms. The Galaxy number is Rylee's measurement on a physical phone.
+  </figcaption>
+</figure>
+
+On a desktop CPU the median was **17.5 ms** per frame across 24,695 frames. On a physical iPhone 17
+through our iOS bridge it averaged **41.6 ms** with a 95th percentile of **49.9 ms** and a worst case of
+84.9 ms over 1,014 frames. On a Galaxy S24 FE with the live front camera it averaged **92 ms**. Every
+platform is comfortably under 200 ms.
+
+One thing I learned here: desktop latency tells you almost nothing about phone latency. Ashan Perera, a
+contact Dr. Kalva connected me with, told me early on to measure on real phone hardware before thinking
+about swapping models, and he was right. The phone numbers are 2 to 5 times the desktop number, and the
+Android emulator didn't even run the model (more on that below).
+
+## Question 2: is it accurate enough?
+
+This part took up most of my semester.
+
+Standard benchmarks don't really test our situation. Our camera is a front camera at arm's length,
+pointed at a face. The things that should trip the detector are a phone held up toward the screen, maybe
+turned sideways. The things that *shouldn't* trip it are the stuff that's always near a face: hands,
+headphones, glasses.
+
+So I made my own test set. I recorded myself in six scenarios and labeled **114 photos**: 53 with a phone
+and 61 hard negatives with no phone at all.
+
+<figure>
+  <a href="/images/ap-dataset.jpg">
+    <img
+      src="/images/ap-dataset.jpg"
+      alt="Six webcam frames of the author: holding a phone back-side over his face, a phone held edge-on, a phone held vertically at the frame edge, an open palm over his face, wearing headphones, and turning his head, each labeled"
+    />
+  </a>
+  <figcaption>
+    The six scenarios. Top row has a phone. Bottom row doesn't, but those are exactly the things the model
+    kept calling a phone.
+  </figcaption>
+</figure>
+
+To label faster I wrote a pre-labeling script that runs the current detector over the photos and exports
+Pascal VOC boxes for Roboflow. I only kept its person boxes. Spot checks showed its phone boxes were
+landing on a thumb or a camera lens, not the whole phone, so I drew every phone box by hand.
+
+At the 0.15 threshold, EfficientDet-Lite0 caught **32 of 53 phones (60%)** and raised false alarms on
+**27 of 61 phone-free photos (44%)**. It flagged an open palm as a phone in 12 of 16 photos, and
+headphones in 10 of 22.
+
+The obvious reaction is "just raise the threshold." That's what I tried first. It doesn't work, and this
+chart is why:
+
+<figure>
+  <a href="/images/ap-false-alarm-scores.png">
+    <img
+      src="/images/ap-false-alarm-scores.png"
+      alt="Two strip plots of the highest phone score per photo. For EfficientDet-Lite0, many no-phone photos score between 0.2 and 0.6, overlapping heavily with phone photos. For yolo26n, no-phone photos all score 0 while phone photos spread up to 0.9"
+    />
+  </a>
+  <figcaption>
+    Highest phone score per photo. Left is the model we shipped, right is a YOLO model on the same
+    photos. The purple line is a real false alarm we hit during testing on a Samsung phone.
+  </figcaption>
+</figure>
+
+For EfficientDet, the **false alarms actually score higher than the real phones**. The median score on a
+no-phone photo that got flagged was 0.28. The median score on a real phone was 0.18. When the wrong
+answers are more confident than the right ones, there's no threshold that separates them. Raise it and
+you start missing real phones before you get rid of the palms.
+
+That was the main finding of my semester. The problem comes from the model itself on this kind of
+footage, so no setting is going to fix it. The fix has to be a different or retrained model.
+
+A few other things showed up in the per-scenario breakdown:
+
+- **Edge-on and vertical phones get missed by everything.** All three stock models missed about half or
+  more of the edge-on phones (11 to 12 of 20) and a lot of the vertical ones (6 to 11 of 16). Seen from
+  the side a phone is a thin dark rectangle, which COCO doesn't have much of.
+- **YOLO models had way fewer false alarms out of the box.** On the same 114 photos, yolo26n with stock
+  COCO weights caught 29 of 53 phones with **zero** false alarms (56.7 ms on desktop). yolo11n caught 34
+  of 53 with 3 false alarms (66.7 ms).
+
+## Question 3: what would fix it?
+
+Fine-tuning on the actual scenario. I exported the labeled photos from Roboflow, trained **yolo26n**
+(Ultralytics) on 80 of them, and held out the other 34 to test on, scoring everything with the same
+script.
+
+<figure>
+  <a href="/images/ap-training-curves.png">
+    <img
+      src="/images/ap-training-curves.png"
+      alt="Ultralytics training curves over about 30 epochs: box, class and L1 losses falling for train and validation, precision and recall near 1.0, mAP50 near 0.99 and mAP50-95 rising to about 0.85"
+    />
+  </a>
+  <figcaption>
+    yolo26n fine-tuning curves. Loss goes down, precision and recall go to about 1.0, which with this
+    little data is more of a warning sign than good news.
+  </figcaption>
+</figure>
+
+<figure>
+  <a href="/images/ap-holdout.png">
+    <img
+      src="/images/ap-holdout.png"
+      alt="Bar chart on 34 held-out photos: EfficientDet-Lite0 caught 11 of 12 phones with 13 of 22 false alarms; yolo11n 11 of 12 with 1 of 22; yolo26n stock 9 of 12 with 0 of 22; yolo26n fine-tuned 12 of 12 with 1 of 22"
+    />
+  </a>
+  <figcaption>
+    All four models on the 34 held-out photos at threshold 0.15.
+  </figcaption>
+</figure>
+
+On the held-out photos the fine-tuned model caught **12 of 12 phones with 1 false alarm out of 22**, about
+97% correct, at 49.3 ms on desktop CPU. EfficientDet on the same 34 photos was 59%. The fine-tuned model
+also caught both edge-on phones and all three vertical ones, which is the case every stock model struggled
+with. And it gave the same result at 0.15, 0.25 and 0.5, meaning its scores are actually separated now,
+the opposite of the EfficientDet chart above.
+
+## Why you shouldn't trust that 97% yet
+
+I want to be really upfront about this part, because it's the part that matters most if anyone ever
+builds on this.
+
+- **The test set is tiny and too similar.** 34 photos, and they're near-duplicate frames from the same
+  recording sessions as the training photos. That inflates the score.
+- **It's one person in one room.** Me, my lighting, my wall, my phone. A different face, room or phone
+  case could change everything.
+- **The fine-tuned model never shipped.** It runs in my evaluation script only. Every platform still runs
+  EfficientDet-Lite0, because swapping the model means exporting it to TFLite and CoreML and re-measuring
+  latency on real phones first, and we ran out of semester.
+
+So what I'd actually claim is a lot smaller than 97%. The stock model fails in a way thresholds can't
+fix, and a small amount of scenario-specific data moved a model from unusable to promising, which is
+worth testing properly.
+
+## Other limitations
+
+- **Android emulator crash.** On the Android 15 ARM emulator, MediaPipe crashed with `SIGILL` on an
+  `rdsvl` instruction inside `libmediapipe_tasks_jni.so`. The emulator advertises ARM SME2 without SME, so
+  MediaPipe picks a code path the emulated CPU can't run. Not our code, and it doesn't happen on a real
+  Samsung, but it took a while to figure out.
+- **A camera can't see everything.** A phone held out of frame, or a camera behind the viewer, won't be
+  caught. In Aperture, camera detection is one layer next to screenshot blocking, a password to open, and
+  Daniel's situational awareness checks, not the whole defense. The patent describes it the same way, as
+  one input among several.
+
+## What I'd do next
+
+1. Collect photos from other people, rooms, lighting and phones, and test on a session the model has
+   never seen.
+2. Export the fine-tuned model to TFLite and CoreML and measure it on real iPhone and Android hardware
+   against the 200 ms limit, then swap it on all three platforms at the same time so results stay
+   matched.
+3. Look at a face check on the recipient, so the app knows it's the right person viewing and not just
+   *a* person.
+
+## What I took from it
+
+I came into this thinking the hard part would be getting a model to run on three platforms. That part
+was work, but the actual lesson was about evaluation. The model looked fine on my first live demos. It
+was only after building a labeled set around the specific ways this app can fail that I could see it was
+wrong in a way no setting could fix. If I'd only judged it by those first demos, I would've spent the
+semester tuning a threshold that was never going to work.
+
+Thanks to Dr. Kalva for the patent and for pushing us on latency, to Ashan Perera for the advice on model
+selection and mobile testing, and to Kyra, Colby, Rylee and Daniel. The code is on GitHub at
+[JorgeOrtizCS/aperture](https://github.com/JorgeOrtizCS/aperture).

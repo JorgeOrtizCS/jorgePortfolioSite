@@ -59,6 +59,7 @@ export const competitions: Competition[] = [
     side: 'Blue',
     detail:
       'Owned the Active Directory and HMI boxes in an ICS scenario. Hardened AD ahead of time; it was attacked and stayed up, and the HMI kept serving data.',
+    href: '/blog/011-cyberforce-2026',
   },
   {
     name: 'CPTC Southeast Regional',
@@ -277,8 +278,8 @@ export const projects: Project[] = [
     stack: ['Python', 'OpenCV', 'MediaPipe', 'Flutter', '.NET', 'MySQL'],
     description:
       'Privacy-preserving content sharing, built as my FAU capstone (EGN4950C) on Dr. Hari Kalva\u2019s patent for situational-awareness access control. Encrypted texts and PDFs open on desktop, Android, and iPhone behind a password, and the content hides itself if an extra person, a camera or phone, or a nearby phone signal shows up. I built the camera detection subsystem with OpenCV and MediaPipe, got it to about 17 ms per frame on PC against a 200 ms requirement, and helped integrate it into the apps.',
-    href: 'https://github.com/JorgeOrtizCS/aperture',
-    hrefLabel: 'View on GitHub',
+    href: '/blog/012-aperture-camera-detection',
+    hrefLabel: 'Read the write-up',
     cover: {
       src: '/images/aperture-cover.svg',
       alt: 'Aperture title card with an orange and blue camera iris inside a detection box',

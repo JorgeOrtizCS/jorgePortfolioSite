@@ -51,7 +51,7 @@ export default function ProjectsPage() {
           </ul>
 
           {lead.href ? (
-            <a className="link" href={lead.href} target="_blank" rel="noreferrer noopener">
+            <a className="link" href={lead.href} {...(lead.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer noopener' } : {})}>
               {lead.hrefLabel ?? 'View'} <ArrowUpRight size={17} aria-hidden="true" />
             </a>
           ) : null}
@@ -111,7 +111,7 @@ export default function ProjectsPage() {
               </ul>
 
               {project.href ? (
-                <a className="link" href={project.href} target="_blank" rel="noreferrer noopener">
+                <a className="link" href={project.href} {...(project.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer noopener' } : {})}>
                   {project.hrefLabel ?? 'View'} <ArrowUpRight size={17} aria-hidden="true" />
                 </a>
               ) : null}

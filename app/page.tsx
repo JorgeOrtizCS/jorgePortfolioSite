@@ -114,7 +114,7 @@ export default function HomePage() {
                   ))}
                 </ul>
                 {project.href ? (
-                  <a className="link" href={project.href} target="_blank" rel="noreferrer noopener">
+                  <a className="link" href={project.href} {...(project.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer noopener' } : {})}>
                     {project.hrefLabel ?? 'View'} <ArrowUpRight size={17} aria-hidden="true" />
                   </a>
                 ) : null}

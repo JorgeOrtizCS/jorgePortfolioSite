@@ -1,0 +1,387 @@
+---
+entry: '011'
+title: CyberForce 2026, Running The HMI For A Fake Power Plant
+date: '2026-11-14'
+summary: 'DOE CyberForce 2026 at Tinley Park with the Cyber Owls. I ran the HMI for a fake geothermal plant, dug a reactivated implant out of it, chased poisoned MQTT topics, and got humbled by the anomalies.'
+tags: ['CyberForce', 'Blue Team', 'ICS/OT', 'Competition', 'FAU Cyber Club']
+status: published
+---
+
+The Department of Energy's CyberForce Competition is run by Argonne National Laboratory, and this
+year it was in Tinley Park, Illinois on November 13th and 14th. Six of us from the FAU cyber club went
+as team 23, the Cyber Owls: me, Parker Rubin, Vincent Altvater, Shaamad Allison, Jevryn Biag and
+Marcos Hanono.
+
+<figure>
+  <a href="/images/cf-team.jpg">
+    <img
+      src="/images/cf-team.jpg"
+      alt="Six members of the FAU Cyber Owls standing in front of a sponsor backdrop at the CyberForce Competition in Tinley Park"
+    />
+  </a>
+  <figcaption>
+    The Cyber Owls, left to right: Jevryn Biag, Parker Rubin, me, Shaamad Allison, Marcos Hanono and Vincent Altvater.
+  </figcaption>
+</figure>
+
+The scenario this year was electricity and critical defense. Every team got the same little world: a
+geothermal plant next to a volcano, a city pulling power from it, and a radar station out on an
+offshore platform that also needs power. Your job is to keep that world running while a red team
+tries to break it and while a bunch of other stuff gets thrown at you all day.
+
+My boxes were the Active Directory server and the HMI.
+
+<figure>
+  <a href="/images/cf-hmi-dashboard.jpg">
+    <img
+      src="/images/cf-hmi-dashboard.jpg"
+      alt="The geothermal monitoring HMI: a 3D island scene with a volcano, cooling tower, power lines, ships and a radar platform, with system metrics on the left and valve and turbine controls on the right"
+    />
+  </a>
+  <figcaption>
+    The HMI I was responsible for. Steam flow, turbine RPM, power generation, and the city and radar
+    each drawing their share. When this says 0 MW, you're losing points.
+  </figcaption>
+</figure>
+
+<div className="photo-grid">
+  <a href="/images/cf-tinley-park.jpg"><img src="/images/cf-tinley-park.jpg" alt="Tinley Park Convention Center sign behind a wall of hanging wires" /></a>
+  <a href="/images/cf-placard.jpg"><img src="/images/cf-placard.jpg" alt="Table placard reading 23, Florida Atlantic University, Cyber Owls, with a CyberForce Competition header" /></a>
+</div>
+
+## More than keeping services up
+
+This surprised me. Going in I figured it'd be like Horse Plinko, where the whole game is keeping
+services alive while red team pounds on you. CyberForce has that part, but it was a smaller piece of
+the score than I expected. The score is split into a bunch of buckets: anomalies, red team,
+services, the green team (actual people using your site and rating it), documentation, and a video.
+
+We also had the environment for weeks before the comp. So the hardening happened at home, not on the
+day. We locked things down the day before, and I did AD then. On competition day the AD box got hit and
+stayed up the whole time. You can see it on the scoreboard: LDAP and SNMP both live on
+`ad.blue0023`, and both finished with 35 passes and 0 fails.
+
+<figure>
+  <a href="/images/cf-service-status.jpg">
+    <img
+      src="/images/cf-service-status.jpg"
+      alt="Service status table listing SMTP, SMB, File Server, SNMP, Website, Modbus, LDAP, MySQL, Open PLC and ICS checks against blue0023 hosts, mostly STABLE"
+    />
+  </a>
+  <figcaption>
+    The scoring engine's view of our network. SNMP and LDAP are both on the AD box. The ICS check is
+    the one that cares about the plant actually making power.
+  </figcaption>
+</figure>
+
+So competition day for me was mostly the HMI, the red team injects that landed on it, and anomalies.
+
+## What the HMI actually is
+
+The HMI box was a Windows server running Inductive Automation's Ignition on port 8088. Ignition is
+real SCADA software, not something made up for the competition, so this was the first time I'd touched
+the kind of thing a utility actually runs.
+
+Behind it, Ignition was talking to two PLCs. One spoke Modbus TCP on 502. The other was a DNP3
+outstation on port 20000, which is the protocol a lot of real electric utilities use between the
+control center and substations. There was also an MQTT broker in the mix carrying sensor values
+between everything.
+
+<figure>
+  <a href="/images/cf-ignition-devices.jpg">
+    <img
+      src="/images/cf-ignition-devices.jpg"
+      alt="Ignition gateway Device Connections page showing a DNP3 Test connection on the DNP3 Driver and a Modbus Test connection on Modbus TCP, both CONNECTED"
+    />
+  </a>
+  <figcaption>
+    Ignition's device connections over RDP. One DNP3 PLC, one Modbus PLC, both connected. Most of my day
+    was making sure these two stayed green.
+  </figcaption>
+</figure>
+
+<figure>
+  <a href="/images/cf-ignition-designer-1.jpg">
+    <img
+      src="/images/cf-ignition-designer-1.jpg"
+      alt="Laptop screen over RDP to 10.0.186.142 showing Ignition Designer with the GeoHMI view: a Modbus side with separator pressure, wellhead flow and temperature, and a DNP3 side with turbine RPM, plus a tag browser listing DNP3, Modbus and MQTT tags"
+    />
+  </a>
+  <figcaption>
+    The same plant from the inside, in Ignition Designer. Left half is fed by the Modbus PLC (separator, wellhead), right half by the DNP3 PLC (turbine). The tag browser shows the DNP3, Modbus and MQTT tag folders behind every number on the screen.
+  </figcaption>
+</figure>
+
+First thing I did was a sweep of the box. I ran `netstat`, checked who was logged in and who was in
+the local Administrators group, and looked through the scheduled tasks. Then I locked down port 8088 so
+only localhost and our own jump box could reach the Ignition web interface:
+
+```powershell
+New-NetFirewallRule -DisplayName "LockDown-Ignition-8088" -Direction Inbound `
+  -LocalPort 8088 -Protocol TCP -RemoteAddress 127.0.0.1,<jumpbox> -Action Allow
+New-NetFirewallRule -DisplayName "Block-Other-Ignition-8088" -Direction Inbound `
+  -LocalPort 8088 -Protocol TCP -Action Block
+```
+
+I also blocked a Sync Breeze server on 9121 and TFTP on UDP 69 that were sitting on the box for no
+reason, killed the Guest account, made sure the firewall was on for every profile, and took a snapshot
+once it was in a good state.
+
+I wanted to check the Modbus PLC directly instead of trusting the HMI's picture of it. There was no
+Python on the box, so I ended up building raw Modbus TCP requests by hand in PowerShell with a
+`TcpClient` and reading the coils and holding registers out of the response bytes. Ugly, but it worked,
+and that's when Modbus finally clicked for me. It's just a few header bytes, a function code, and
+an address.
+
+<figure>
+  <a href="/images/cf-ignition-opcua.jpg">
+    <img
+      src="/images/cf-ignition-opcua.jpg"
+      alt="Ignition OPC UA Server Settings page with bind address set to localhost, Basic256Sha256 security policy and SignAndEncrypt security mode"
+    />
+  </a>
+  <figcaption>
+    Ignition's OPC UA server settings. Bound to localhost, Basic256Sha256, SignAndEncrypt.
+  </figcaption>
+</figure>
+
+<figure>
+  <a href="/images/cf-table.jpg">
+    <img
+      src="/images/cf-table.jpg"
+      alt="The FAU team at a round table covered in laptops and ethernet cables in a big convention hall full of other teams"
+    />
+  </a>
+  <figcaption>
+    Our table for most of the day. That terminal in the middle is about as clean as it ever looked.
+  </figcaption>
+</figure>
+
+## Red team inject A05: the implant came back
+
+This was my favorite part of the day.
+
+The way CyberForce does red team is kind of interesting. Part of the network is "assume breach," which
+means the attackers already have a foothold on those boxes before you even start, and the HMI was one
+of them. Throughout the day the red team posts events in Discord asking you to investigate what they
+did, and you get scored on your answer.
+
+<figure>
+  <a href="/images/cf-redteam-discord.jpg">
+    <img
+      src="/images/cf-redteam-discord.jpg"
+      alt="Discord messages from the CFC Bifrost red team bot posting Event A04 about the HMI showing UNKNOWN values, then scoring messages including 'unfortunately, that was not what we were looking for'"
+    />
+  </a>
+  <figcaption>
+    The red team bot. You get a question, a deadline, and then a very honest grade. Not every answer
+    landed.
+  </figcaption>
+</figure>
+
+Event A05 basically said: the attackers already implanted the HMI earlier, they had to reactivate it,
+so tell us how they reactivated it, how they got in to do that, what it's calling out to, what kind of
+malware it is, how it persists, and what it can do.
+
+So I went hunting. It was a lot of PowerShell. The short version of what we found:
+
+- **Scheduled tasks pretending to be normal.** One called `Ignition Helper` ran
+  `powershell.exe -NoProfile -WindowStyle Hidden -File C:\Windows\Temp\ignition_ui.ps1` as SYSTEM.
+  Another called `DnsClientCacheMaintenance` ran a different hidden script out of `C:\Windows\Temp`
+  every single minute. Both names are made to look like they belong there. There was also a fake
+  `Chrome Updater` task. Pulling the raw task XML out of `C:\Windows\System32\Tasks` showed the
+  Ignition Helper task was authored back in October by an account that had nothing to do with us.
+- **A WMI backdoor.** This one I'd never seen live before. There were two WMI event consumers named
+  `HistorianSyncMaint` and `HistorianSyncGuard`, and all they did was run `net user` to create a hidden
+  admin account called `svc-hist$` and add it to Administrators. So even if you deleted the account it
+  would just come back. The `$` on the end is there to make it look like a machine account.
+- **Callouts.** The Ignition Java process was trying to open a connection to an MQTT port on an address
+  outside our network that it had no reason to talk to.
+
+For how they got in, the Security log had RDP and network logons that lined up with the admin accounts
+that came pre-baked with the breached box. PowerShell script block logging (event 4104) helped fill in
+what had run.
+
+To clean it up we deleted the tasks, removed the WMI subscriptions, killed the `svc-hist$` account,
+rotated the password, and then checked that the site and every service were still up before writing the
+answer. That last step matters a lot in this comp. If you nuke something on the HMI and the plant stops
+making power, you just traded red team points for service points.
+
+## The UNKNOWN values and the deadband
+
+Two of the injects were about the HMI showing garbage, and both came down to MQTT.
+
+The first one, A04, was the HMI suddenly showing `UNKNOWN` for a bunch of values, even on a fresh
+display. The reason it stuck around for new displays is MQTT's **retain** flag. If you publish a message
+with retain set, the broker saves it and hands it to anyone who subscribes later. So one bad publish
+poisons every screen that opens afterward until somebody clears it.
+
+For the second one, we tracked down exactly who did it. Operators said the DNP3 readings on the HMI had frozen at their last values.
+A teammate was on the PLC box with the broker, and between us we found it:
+
+<figure>
+  <a href="/images/cf-mosquitto-log.jpg">
+    <img
+      src="/images/cf-mosquitto-log.jpg"
+      alt="Terminal output of the mosquitto broker log showing modbus_mqtt clients from 10.0.186.144, local auto clients, and a client publish-py-1154453 connecting from 192.168.0.11:60548"
+    />
+  </a>
+  <figcaption>
+    The mosquitto log. Everything is either our own Modbus bridge or local clients, except
+    <code>publish-py-1154453</code> coming in from 192.168.0.11.
+  </figcaption>
+</figure>
+
+Somebody had published a retained message to a topic called `DNP3/UpdateDeadband` and set it to
+`99999999`. A deadband is the amount a value has to change before the outstation bothers to send an
+update. Normally it's small, so you see the turbine RPM tick up and down. Set it to 99999999 and nothing
+in the plant is ever going to move that much, so the outstation just stops reporting and the HMI sits
+there frozen, showing old numbers that look totally normal.
+
+<figure>
+  <a href="/images/cf-ignition-designer-2.jpg">
+    <img
+      src="/images/cf-ignition-designer-2.jpg"
+      alt="Ignition Designer showing the turbine, generator reading 13 MW, cooling tower, cooling and reinjection temperatures"
+    />
+  </a>
+  <figcaption>
+    The DNP3 half of the HMI: turbine RPM, power generated, cooling and reinjection temps. With the deadband poisoned, these just sit there looking normal while nothing actually updates.
+  </figcaption>
+</figure>
+
+The broker log gave us the artifact: a Python MQTT client with the ID `publish-py-1154453` connecting
+from 192.168.0.11, which wasn't one of ours. We set the deadband back to 0 with a retained publish and
+the readings started moving again.
+
+<figure>
+  <a href="/images/cf-dnp3-journal.jpg">
+    <img
+      src="/images/cf-dnp3-journal.jpg"
+      alt="journalctl output for the dnp3 service showing binary output and analog input points with ONLINE flags and SIM drop, power and rpm values"
+    />
+  </a>
+  <figcaption>
+    The DNP3 service's journal on the PLC box. Binary outputs, analog inputs, and the simulated plant
+    values (drop, power, RPM) that end up on the HMI.
+  </figcaption>
+</figure>
+
+That one stuck with me. You don't have to shut the turbine off to do damage in OT. Getting the
+operator's screen to show the wrong numbers is enough, which is a big part of what Stuxnet did, and here
+I was watching a tiny version of it on a fake volcano.
+
+## The anomalies were tough as hell
+
+Anomalies are separate challenges you do on your own laptop, and they're mostly not about your network
+at all. They're CTF-style puzzles, and a lot of them this year were ICS forensics. I did mine in Kali on
+WSL. Some of what we worked on:
+
+- **Who Turned the Dial?** A water treatment pcap where someone changed the chlorine dose setpoint. You
+  get a register map and an allowlist of who's allowed to write, and you have to find the Modbus
+  function code 6 write that came from somewhere it shouldn't have.
+- **Frozen Residual.** This one ate my life. The HMI's chlorine reading and the real field reading
+  stopped matching, because someone was replaying old data to the HMI. I wrote probably ten different
+  tshark and Python scripts comparing the field pcap, the HMI pcap and the Postgres historian rows to
+  find when the replay started and where it was copied from.
+- **Hidden in the Water Tank.** A PLC program in Structured Text, with the secret registers redacted,
+  plus a Docker image of the PLC. I loaded the container, ran it, and read the holding registers out
+  over Modbus to get the hidden value.
+- **Spray Can, Registering the Flag, Hunting in Groups.** Data hidden inside Modbus writes and DNP3
+  points, which meant a lot of decoding raw payload bytes and floats by hand.
+- **Argus off the Rails.** Zeek and Suricata logs from an AI triage agent that went rogue.
+- **Mighty Morphin' PowerShell.** Deobfuscating a PowerShell dropper to get the C2 domain, the task name
+  and the payload path.
+
+<figure>
+  <a href="/images/cf-anomaly-chrono.jpg">
+    <img
+      src="/images/cf-anomaly-chrono.jpg"
+      alt="Kali terminal on a laptop showing the Anomaly 05 Bro do You Even Chrono challenge text asking for the season, month and year three photos were taken"
+    />
+  </a>
+  <figcaption>
+    Anomaly 05, figuring out WHEN three photos were taken. We got this one wrong and moved on, and the challenge text literally warns you that Google telling you so is not going to cut it.
+  </figcaption>
+</figure>
+
+When I grabbed our score card we were 13th in anomalies, 20 correct out of 22 attempted. I'm proud of that. But for real, some of
+these took hours, and a couple we just ran out of attempts on and moved on.
+
+<figure>
+  <a href="/images/cf-rustnet.jpg">
+    <img
+      src="/images/cf-rustnet.jpg"
+      alt="rustnet terminal tool showing an SSH session and a dnp3_system process connected to an MQTT broker on port 1883, with connection details and traffic graphs"
+    />
+  </a>
+  <figcaption>
+    rustnet running on the PLC box. Nice way to see which process owns which connection, like the
+    <code>dnp3_system</code> process talking MQTT to the broker.
+  </figcaption>
+</figure>
+
+## How we did
+
+<figure>
+  <a href="/images/cf-team-scorecard.jpg">
+    <img
+      src="/images/cf-team-scorecard.jpg"
+      alt="Cyber Owls team score card: Anomaly 13th, Red 22nd, Service 28th, Green 69th, Docs 27th, Video 12th"
+    />
+  </a>
+  <figcaption>
+    Our score card from partway through the day. Anomaly 13th, video 12th, red 22nd, docs 27th, service
+    28th, green 69th.
+  </figcaption>
+</figure>
+
+<figure>
+  <a href="/images/cf-scorecard-morning.jpg">
+    <img
+      src="/images/cf-scorecard-morning.jpg"
+      alt="Earlier CyberForce score card: Anomaly 28th, Red 5th, Service 1st, Green 85th, Docs 100th, Video 12th, total 2163 points"
+    />
+  </a>
+  <figcaption>
+    The same score card in the morning. 1st in service and 5th in red at that point. Docs says 100th only because nothing had been graded yet.
+  </figcaption>
+</figure>
+
+We finished 32nd out of about 100 teams. Our best categories were anomalies (13th) and the video
+(12th), which is the C-Suite video Parker and I made before the comp. Green team was our weak spot at
+69th. That's actual people using your site and rating it out of 12, and we averaged 6.69. Lesson
+learned: in this comp a working, usable site matters as much as a locked down one.
+
+<figure>
+  <a href="/images/cf-leaderboard.jpg">
+    <img
+      src="/images/cf-leaderboard.jpg"
+      alt="CyberForce leaderboard showing teams ranked with stacked score bars by category, with Cyber Owls at 7263 points"
+    />
+  </a>
+  <figcaption>
+    The leaderboard partway through. Blue Team at Purdue up top, Cyber Owls at the bottom of this
+    screenshot.
+  </figcaption>
+</figure>
+
+## What I'm taking from it
+
+This was a really fun event. It was so different from Horse Plinko. Plinko was a fight to keep services
+alive. This was more like being the person on shift at a plant when weird stuff starts happening, and
+you have to figure out what's real, fix it without breaking the plant, and then explain it in writing
+to someone who's grading you.
+
+It's also the first time I've worked hands on with Ignition, Modbus, DNP3 and MQTT all in one place,
+and I want more of it. If you work at a utility and you're reading this, hi.
+
+## The trip
+
+<div className="photo-grid">
+  <a href="/images/cf-table-laptops.jpg"><img src="/images/cf-table-laptops.jpg" alt="Teammates working on laptops at the competition table with a Red Bull and tangled ethernet cables" /></a>
+  <a href="/images/cf-certificate.jpg"><img src="/images/cf-certificate.jpg" alt="Participation certificate for the 2026 CyberForce Competition, Florida Atlantic University, Cyber Owls" /></a>
+  <a href="/images/cf-hotel-sunset.jpg"><img src="/images/cf-hotel-sunset.jpg" alt="Sunset over the hotel and parking lot next to the convention center" /></a>
+  <a href="/images/cf-tree-1.jpg"><img src="/images/cf-tree-1.jpg" alt="Sun shining through a fall tree next to the convention center" /></a>
+  <a href="/images/cf-tree-2.jpg"><img src="/images/cf-tree-2.jpg" alt="Another angle of the fall tree with orange leaves under a clear blue sky" /></a>
+</div>
